@@ -32,6 +32,14 @@ _Avoid_: one-liner, payload (the Install command carries no bytes).
 The persona-branded artifact the Install command runs on the target's machine: it presents the installer UI the target sees, and causes the Payload to be installed. Any Payload bytes it contains stay byte-identical.
 _Avoid_: fake installer (it does real work), stage 2 (implementation shape, not domain).
 
+**Lure message**:
+The first message the operator sends the Target (email, chat, SMS) that gets them to engage with the Decoy — it sets the expectation that makes the paste step feel routine rather than abrupt. The story inside it is the pretext.
+_Avoid_: phishing mail (too broad), payload.
+
+**Kit**:
+The complete set of artifacts the Builder produces for one operation: Decoy page, Install command, Persona installer, pinned Payload, and Lure message. Everything the Target ever touches comes from the Kit; the operator hosts it.
+_Avoid_: bundle, package, output (too generic).
+
 **Target**:
 The person, and the machine they run, for whom the delivery artifact is prepared.
 _Avoid_: victim, end user.
