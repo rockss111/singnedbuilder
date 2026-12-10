@@ -1,5 +1,17 @@
 ## Agent skills
 
+### Build and test
+
+The Builder is Go (ADR-0005); `cmd/builder` is the entry point.
+
+```sh
+go vet ./... && go test ./...   # local checks; CI enforces these plus gofmt
+```
+
+No sudo needed for the toolchain: if `go` is missing, install it user-local (e.g., tarball into `~/.local`). The Windows exe cross-compiles from Linux (`GOOS=windows CGO_ENABLED=0 go build`).
+
+CI (`.github/workflows/build.yml`) runs only on pushes to `master`, PRs, and manual dispatch — a branch push shows no run. To test a branch: `gh workflow run build.yml --ref <branch>`.
+
 ### Issue tracker
 
 Issues and specs are tracked as GitHub Issues via the `gh` CLI. See `docs/agents/issue-tracker.md`.

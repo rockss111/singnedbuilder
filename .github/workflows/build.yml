@@ -11,10 +11,13 @@ jobs:
     name: Test (Linux)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version: "1.27"
+          cache: false # enable caching once a go.sum exists; it warns otherwise
+      - name: Check formatting
+        run: test -z "$(gofmt -l .)" || { echo "unformatted files:"; gofmt -l .; exit 1; }
       - run: go vet ./...
       - run: go test ./...
 
@@ -24,10 +27,11 @@ jobs:
     name: Build + smoke-run (Windows)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version: "1.27"
+          cache: false
       - name: Build builder.exe
         run: go build -o builder.exe ./cmd/builder
         env:
@@ -42,7 +46,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "builder.exe exited $($LASTEXITCODE)" }
           if ($out -notmatch 'builder') { throw "unexpected output: $out" }
       - name: Upload builder.exe artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: builder-windows-amd64
           path: builder.exe
@@ -53,10 +57,11 @@ jobs:
     name: Cross-compile (Linux -> Windows)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version: "1.27"
+          cache: false
       - name: Cross-compile windows/amd64 exe
         env:
           GOOS: windows
