@@ -37,10 +37,10 @@ function Add-Result {
     $zone = $null
     $marked = $false
     if (Test-Path -LiteralPath $File) {
-        $stream = Get-Item -LiteralPath $File -Stream Zone.Identifier -ErrorAction SilentlyContinue
-        if ($stream) {
+        $content = Get-Content -LiteralPath $File -Stream Zone.Identifier -Raw -ErrorAction SilentlyContinue
+        if ($null -ne $content) {
             $marked = $true
-            $zone = ConvertFrom-ZoneIdentifier -Content (Get-Content -LiteralPath $File -Stream Zone.Identifier -Raw -ErrorAction SilentlyContinue)
+            $zone = ConvertFrom-ZoneIdentifier -Content $content
         }
     } else {
         $Note = ($Note + '; ' + 'download produced no file').Trim('; ')
@@ -62,11 +62,19 @@ try {
     Add-Result -Fetcher 'curl.exe' -File $curlTarget
 } catch { Add-Result -Fetcher 'curl.exe' -File $curlTarget -Note $_.Exception.Message }
 
-# bitsadmin — legacy but still present on Win10/Win11.
+# bitsadmin — legacy but still present on Win10/Win11. BITS is asynchronous:
+# poll the job to a terminal state (bounded) so a slow link cannot be misrecorded
+# as "no file" or "unmarked" — a false pass the sanity controls exist to catch.
 $bitsTarget = Join-Path $scratch 'bits.bin'
 try {
-    & bitsadmin /transfer harness-bits /download /priority normal $SourceUrl $bitsTarget | Out-Null
-    Start-Sleep -Seconds 2 # BITS is asynchronous; give it a moment to finish
+    $jobName = 'harness-bits'
+    & bitsadmin /transfer $jobName /download /priority normal $SourceUrl $bitsTarget | Out-Null
+    $deadline = (Get-Date).AddSeconds(60)
+    do {
+        Start-Sleep -Milliseconds 500
+        $job = Get-BitsTransfer -Name $jobName -ErrorAction SilentlyContinue
+        if ($null -eq $job) { break } # job left the queue; the file check in Add-Result is authoritative
+    } while ((Get-Date) -lt $deadline -and $job.JobState.ToString() -notin @('Transferred', 'Error', 'TransientError'))
     Add-Result -Fetcher 'bitsadmin' -File $bitsTarget
 } catch { Add-Result -Fetcher 'bitsadmin' -File $bitsTarget -Note $_.Exception.Message }
 

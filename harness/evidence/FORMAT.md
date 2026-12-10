@@ -38,12 +38,18 @@ end the run.
 Run `Invoke-FetcherBattery.ps1 -SourceUrl <url>` and paste its table. Zero MOTW
 on the fixture is the requirement; any marked fetcher is disqualified for this VM.
 
-| Fetcher | Marked? | ZoneId | Note |
-|---------|---------|--------|------|
-| curl.exe | | | |
-| bitsadmin | | | |
-| Invoke-WebRequest (Windows PowerShell 5.1) | | | |
-| .NET WebClient | | | |
+| Fetcher | Host PowerShell | Marked? | ZoneId | Note |
+|---------|-----------------|---------|--------|------|
+| curl.exe | (n/a) | | | |
+| bitsadmin | (n/a) | | | |
+| Invoke-WebRequest | Windows PowerShell 5.1 | | | |
+| .NET WebClient | Windows PowerShell 5.1 | | | |
+| Invoke-WebRequest | PowerShell 7 | | | |
+| .NET WebClient | PowerShell 7 | | | |
+
+The PowerShell fetchers appear once per host: fill the 5.1 rows from the
+`powershell.exe` run and the 7 rows from the `pwsh` run — MOTW behavior can
+differ between them, so never merge the two into one row.
 
 ## Gate observations (human-recorded, one row per step actually tested)
 
