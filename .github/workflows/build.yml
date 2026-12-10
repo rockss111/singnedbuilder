@@ -32,6 +32,8 @@ jobs:
         run: go build -o builder.exe ./cmd/builder
         env:
           CGO_ENABLED: "0"
+      # Loose match on purpose: this job proves the exe runs, not the exact
+      # output format (the unit test pins the format).
       - name: Smoke-run builder.exe
         shell: pwsh
         run: |
@@ -39,6 +41,11 @@ jobs:
           Write-Host $out
           if ($LASTEXITCODE -ne 0) { throw "builder.exe exited $($LASTEXITCODE)" }
           if ($out -notmatch 'builder') { throw "unexpected output: $out" }
+      - name: Upload builder.exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: builder-windows-amd64
+          path: builder.exe
 
   # Proves the exe is producible from the Linux dev machine too (ADR-0005):
   # cross-compile on Linux, no Windows host required.
