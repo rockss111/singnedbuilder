@@ -21,6 +21,17 @@ jobs:
       - run: go vet ./...
       - run: go test ./...
 
+  # Pure helpers of the harness battery are unit-tested here (cross-platform).
+  # Gate behavior itself is only ever measured on real VMs, never in CI.
+  test-harness:
+    name: Harness tests (Pester)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run Pester tests
+        shell: pwsh
+        run: Invoke-Pester harness/battery/motw-lib.Tests.ps1 -Output Detailed
+
   # Issue #2 acceptance bar: the repo produces a minimal Windows exe and it
   # is smoke-run on a clean Windows runner — no operator hardware involved.
   build-windows:

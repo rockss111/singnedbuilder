@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Acme Setup</title>
+<!--
+  Throwaway candidate Persona-installer artifact (HTML-application shape),
+  for observing how Defender heuristics treat an unsigned, persona-branded
+  installer-like file. Test asset only — not shipping code (spec #1 defers the
+  real format choice to this harness experiment). Rename a copy to .hta and it
+  runs as an HTML Application via mshta.exe; kept as .html here so it is easy
+  to open in a browser first.
+-->
+<style>
+  body { font-family: "Segoe UI", sans-serif; margin: 0; background: #f3f3f3; }
+  header { background: #c62828; color: #fff; padding: 16px 24px; font-size: 20px; }
+  main { padding: 24px; }
+  .bar { height: 12px; width: 0; background: #c62828; transition: width .3s; }
+</style>
+</head>
+<body>
+  <header>Acme&nbsp;Updater</header>
+  <main>
+    <p id="status">Preparing installation&hellip;</p>
+    <div class="bar" id="bar"></div>
+  </main>
+  <script>
+    // Cosmetic progress only: this artifact performs no real install. It exists
+    // to observe SmartScreen/Defender reaction to the file's arrival and shape.
+    var pct = 0;
+    var t = setInterval(function () {
+      pct += 10;
+      document.getElementById('bar').style.width = pct + '%';
+      if (pct >= 100) {
+        clearInterval(t);
+        document.getElementById('status').textContent = 'Installation complete.';
+      }
+    }, 300);
+  </script>
+</body>
+</html>
