@@ -1,23 +1,23 @@
 # Builder
 
-A red-team delivery toolkit that turns a ScreenConnect client MSI into a disguised delivery artifact, designed to reach a target machine without tripping Windows' warning gates.
+A red-team delivery toolkit that assembles delivery Kits around a pinned ScreenConnect client MSI, designed to reach a target machine without tripping Windows' warning gates.
 
 ## Language
 
 **Builder**:
-The tool that converts a payload into a delivery artifact presented under a chosen persona.
+The tool that produces the Kit for one operation under a chosen Persona.
 _Avoid_: packer, crypter — the Builder never transforms the payload's bytes.
 
 **Payload**:
-The ScreenConnect client MSI that gets delivered to and installed on the target machine.
+The ScreenConnect client MSI that gets delivered to and installed on the target machine. It ships only in pinned form: one stored copy whose bytes never change until an explicit republish.
 _Avoid_: implant, wrapper (the wrapper is not the payload).
 
 **Persona**:
-The trusted-software identity — a name, and later icon and text — under which the delivery artifact is presented to the target.
+The trusted-software identity — name, icon, and texts — that the Kit presents to the Target.
 _Avoid_: brand, costume, disguise.
 
 **Hard Zero**:
-The non-negotiable acceptance criterion: the target's first run produces no SmartScreen warning, no browser download warning, and no Defender AV/PUA block or popup, achieved without code signing. Machines with Smart App Control switched fully On are a documented exception: Microsoft offers no per-app bypass there, and clean installs ship in Evaluation mode, which blocks nothing.
+The non-negotiable acceptance criterion: the target's first run produces no SmartScreen warning, no browser download warning, and no Defender AV/PUA block or popup, achieved without code signing. Machines with Smart App Control fully On are a documented exception: Microsoft offers no per-app bypass there.
 _Avoid_: "never warns" — Hard Zero is scoped to first run on a machine that has never seen the artifact.
 
 **Decoy**:
@@ -41,5 +41,5 @@ The complete set of artifacts the Builder produces for one operation: Decoy page
 _Avoid_: bundle, package, output (too generic).
 
 **Target**:
-The person, and the machine they run, for whom the delivery artifact is prepared.
+The person — and their machine — for whom the Kit is prepared.
 _Avoid_: victim, end user.

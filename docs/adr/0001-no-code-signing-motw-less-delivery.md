@@ -1,3 +1,7 @@
+---
+status: accepted
+---
+
 # Hard Zero without code signing: MOTW-less delivery
 
 Code signing is off the table as a hard requirement — no certificates, ever. Since the 2024 policy change, even EV certificates no longer buy instant SmartScreen trust, and reputation only accrues per-file-hash over weeks of clean installs. We decided to achieve Hard Zero structurally instead: files fetched by PowerShell/curl carry no Mark-of-the-Web, and Windows only runs its warning gates on marked files launched through the shell — so the payload simply never crosses a gate that checks it.
