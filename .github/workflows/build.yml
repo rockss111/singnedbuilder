@@ -1,0 +1,60 @@
+name: build
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test-linux:
+    name: Test (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+      - run: go vet ./...
+      - run: go test ./...
+
+  # Issue #2 acceptance bar: the repo produces a minimal Windows exe and it
+  # is smoke-run on a clean Windows runner — no operator hardware involved.
+  build-windows:
+    name: Build + smoke-run (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+      - name: Build builder.exe
+        run: go build -o builder.exe ./cmd/builder
+        env:
+          CGO_ENABLED: "0"
+      - name: Smoke-run builder.exe
+        shell: pwsh
+        run: |
+          $out = .\builder.exe
+          Write-Host $out
+          if ($LASTEXITCODE -ne 0) { throw "builder.exe exited $($LASTEXITCODE)" }
+          if ($out -notmatch 'builder') { throw "unexpected output: $out" }
+
+  # Proves the exe is producible from the Linux dev machine too (ADR-0005):
+  # cross-compile on Linux, no Windows host required.
+  cross-compile-linux:
+    name: Cross-compile (Linux -> Windows)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+      - name: Cross-compile windows/amd64 exe
+        env:
+          GOOS: windows
+          GOARCH: amd64
+          CGO_ENABLED: "0"
+        run: go build -o builder.exe ./cmd/builder
+      - name: Verify PE format
+        run: file builder.exe | grep -q 'PE32+ executable'
