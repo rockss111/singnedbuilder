@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -133,5 +135,81 @@ func TestBuildSelectsBuiltInPersonasAndOperatorPackDirs(t *testing.T) {
 		"-server-url", "https://updates.example-host.net", "-out", filepath.Join(dir, "kit-both")}, &out)
 	if code == 0 || !strings.Contains(out.String(), "either -persona or -pack-dir") {
 		t.Errorf("-persona with -pack-dir: exit = %d, output = %q", code, out.String())
+	}
+}
+
+// Issue #6: the CLI accepts a URL as payload input, pins it into a persistent
+// store, and surfaces the pinned identity (hash + pin time) at build time.
+// Tested against a local fixture server only — no real network.
+func TestBuildAcceptsURLInputAndSurfacesThePin(t *testing.T) {
+	dir := t.TempDir()
+	contents := append([]byte{0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1}, []byte("served fixture")...)
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		w.Write(contents)
+	}))
+	defer srv.Close()
+
+	args := []string{"build", "-payload-url", srv.URL + "/client.msi",
+		"-store", filepath.Join(dir, "store"), "-persona", "adobe",
+		"-server-url", "https://updates.example-host.net",
+		"-out", filepath.Join(dir, "kit")}
+
+	var out bytes.Buffer
+	if code := run(args, &out); code != 0 {
+		t.Fatalf("URL build: exit = %d (output: %s)", code, out.String())
+	}
+	firstOut := out.String()
+	if !strings.Contains(firstOut, "SHA-256") || !strings.Contains(firstOut, "pinned") {
+		t.Errorf("stdout does not surface the pinned payload identity: %q", firstOut)
+	}
+	firstHash := extractHash(t, firstOut)
+	if _, err := os.Stat(filepath.Join(dir, "kit", "site", "AdobeAcrobatUpdate.msi")); err != nil {
+		t.Errorf("URL build did not ship the pinned payload: %v", err)
+	}
+
+	// Second build: no refetch, same hash surfaced.
+	second := append(append([]string{}, args[:len(args)-2]...), "-out", filepath.Join(dir, "kit2"))
+	out.Reset()
+	if code := run(second, &out); code != 0 {
+		t.Fatalf("second URL build: exit = %d (output: %s)", code, out.String())
+	}
+	if hits != 1 {
+		t.Errorf("second build refetched the payload (server saw %d requests, want 1)", hits)
+	}
+	if got := extractHash(t, out.String()); got != firstHash {
+		t.Errorf("second build surfaced hash %q, want the pin's %q", got, firstHash)
+	}
+}
+
+// extractHash pulls the 64-hex-digit SHA-256 out of CLI output.
+func extractHash(t *testing.T, s string) string {
+	t.Helper()
+	for _, f := range strings.Fields(s) {
+		f = strings.Trim(f, "(),")
+		if len(f) == 64 && strings.Trim(f, "0123456789abcdef") == "" {
+			return f
+		}
+	}
+	t.Fatalf("no SHA-256 hex in output %q", s)
+	return ""
+}
+
+func TestBuildRejectsIncompleteURLInputs(t *testing.T) {
+	dir := t.TempDir()
+	cases := [][]string{
+		{"build", "-payload-url", "http://127.0.0.1/x.msi", "-persona", "adobe",
+			"-server-url", "https://x.example", "-out", filepath.Join(dir, "k1")}, // no -store
+		{"build", "-payload", "/tmp/x.msi", "-payload-url", "http://127.0.0.1/x.msi", "-persona", "adobe",
+			"-server-url", "https://x.example", "-out", filepath.Join(dir, "k2")}, // both sources
+	}
+	for i, args := range cases {
+		var out bytes.Buffer
+		if code := run(args, &out); code == 0 {
+			t.Errorf("case %d: expected nonzero exit (output: %s)", i, out.String())
+		} else if !strings.Contains(out.String(), "build failed") {
+			t.Errorf("case %d: error output lacks a clear message: %q", i, out.String())
+		}
 	}
 }

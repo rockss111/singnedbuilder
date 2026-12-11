@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/rockss111/singnedbuilder/internal/kit"
 	"github.com/rockss111/singnedbuilder/internal/persona"
@@ -45,11 +47,17 @@ func run(args []string, out io.Writer) int {
 func usageText() string {
 	return fmt.Sprintf(`usage:
   builder build -payload <local MSI> (-persona <name> | -pack-dir <dir>) -server-url <URL> -out <dir> [-tenant <string>]...
+  builder build -payload-url <URL> -store <dir> (-persona <name> | -pack-dir <dir>) -server-url <URL> -out <dir> [-republish]
 
 Assembles a complete Kit (Decoy page, Install command, Persona installer,
-pinned Payload, hash manifest, Lure messages) into <dir>.
+pinned Payload, hash manifest, Lure messages, submission steps) into <dir>.
 
 Built-in personas: %s
+
+-payload-url fetches the Payload once and pins it into the persistent store
+at -store; later builds reuse those exact bytes with hash verification
+(see docs/pinning.md). -republish is the explicit re-pin step after a tenant
+configuration change — never run it automatically.
 
 -pack-dir points at an Operator-supplied pack directory instead of a
 built-in (see docs/persona-packs.md). -tenant may be repeated for each
@@ -58,12 +66,15 @@ string that must stay out of Target-visible text (e.g., the tenant host).
 }
 
 type buildFlags struct {
-	payload   string
-	persona   string
-	packDir   string
-	serverURL string
-	out       string
-	tenants   tenantList
+	payload    string
+	payloadURL string
+	store      string
+	republish  bool
+	persona    string
+	packDir    string
+	serverURL  string
+	out        string
+	tenants    tenantList
 }
 
 type tenantList []string
@@ -75,6 +86,9 @@ func runBuild(args []string, out io.Writer) int {
 	var f buildFlags
 	fs := flag.NewFlagSet("build", flag.ContinueOnError)
 	fs.StringVar(&f.payload, "payload", "", "local Payload MSI to pin")
+	fs.StringVar(&f.payloadURL, "payload-url", "", "URL to fetch the Payload from (pinned into -store on first use)")
+	fs.StringVar(&f.store, "store", "", "persistent payload store directory (required with -payload-url)")
+	fs.BoolVar(&f.republish, "republish", false, "force a re-pin from the source (explicit republish step after tenant changes)")
 	fs.StringVar(&f.persona, "persona", "", "Persona pack name (built-in: "+strings.Join(persona.BuiltIns(), ", ")+")")
 	fs.StringVar(&f.packDir, "pack-dir", "", "Operator-supplied pack directory (instead of -persona)")
 	fs.StringVar(&f.serverURL, "server-url", "", "base URL the Kit will be hosted at")
@@ -95,6 +109,9 @@ func runBuild(args []string, out io.Writer) int {
 
 	res, err := kit.Build(kit.Request{
 		PayloadPath:   f.payload,
+		PayloadURL:    f.payloadURL,
+		StoreDir:      f.store,
+		Republish:     f.republish,
 		Persona:       f.persona,
 		PackDir:       f.packDir,
 		ServerBaseURL: f.serverURL,
@@ -105,7 +122,15 @@ func runBuild(args []string, out io.Writer) int {
 		fmt.Fprintf(out, "build failed: %v\n", err)
 		return 1
 	}
-	fmt.Fprintf(out, "builder %s: Kit assembled in %s (payload SHA-256 %s)\n", version, res.KitDir, res.PayloadSHA256)
+	fmt.Fprintf(out, "builder %s: Kit assembled in %s\n", version, res.KitDir)
+	if !res.PinnedAt.IsZero() {
+		fmt.Fprintf(out, "pinned payload SHA-256 %s (pinned %s at store %s)\n",
+			res.PayloadSHA256, res.PinnedAt.Format(time.RFC3339), f.store)
+	} else {
+		fmt.Fprintf(out, "payload SHA-256 %s\n", res.PayloadSHA256)
+	}
+	fmt.Fprintln(out, "submit the pinned hash to Microsoft Security Intelligence once per pin:")
+	fmt.Fprintf(out, "  see %s\n", filepath.Join(res.KitDir, "microsoft-submission.txt"))
 	fmt.Fprintln(out, "upload these files to the web host:")
 	for _, name := range res.ServerFiles {
 		fmt.Fprintf(out, "  site/%s\n", name)

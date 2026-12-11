@@ -34,3 +34,6 @@ follow `docs/vm-runbook.md`.
 Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
 Persona pack schema and the asset-extraction procedure: `docs/persona-packs.md`.
+
+Payload pinning, the republish step, and the Microsoft submission workflow:
+`docs/pinning.md`.
