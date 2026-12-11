@@ -1,0 +1,26 @@
+{
+  "name": "adobe",
+  "displayName": "Adobe Acrobat Updater",
+  "payloadFile": "AdobeAcrobatUpdate.msi",
+  "installerFile": "AdobeAcrobatUpdate.hta",
+  "serverFiles": [
+    "index.html",
+    "AdobeAcrobatUpdate.hta",
+    "AdobeAcrobatUpdate.msi"
+  ],
+  "decoyText": {
+    "title": "Adobe Acrobat Updater — installation instructions",
+    "heading": "Adobe Acrobat Updater",
+    "description": "To finish updating Adobe Acrobat, follow the steps below."
+  },
+  "installerText": {
+    "windowTitle": "Adobe Acrobat Updater",
+    "progress": "Downloading updates. Please wait…",
+    "complete": "Update installed successfully.",
+    "failure": "The update could not be downloaded right now. Please check your internet connection and try again."
+  },
+  "lures": {
+    "setup-completion": "Hi {target}, we finished setting up your machine for the new team workflow. One last step is pending on your computer: an Adobe Acrobat updater needs to run to complete the setup. Open the link below, copy the one line shown, paste it into the Run box (press the Windows key and R together), and press Enter. If a window asks for administrator permission or your password partway through, that is normal — enter it and the update will finish on its own.",
+    "verify-to-continue": "Hi {target}, IT needs you to verify your machine before you can keep using the shared documents. Adobe Acrobat has a pending updater: open the link below, copy the one line shown, paste it into the Run box (press the Windows key and R together), and press Enter. A window may ask for administrator permission or your password as part of the update — that is expected, and entering it completes the verification."
+  }
+}
