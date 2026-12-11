@@ -31,13 +31,13 @@ Describe 'Test-BatteryRunValid' {
         (Test-BatteryRunValid -HelloWorldWarned $true -ReputableFileClean $true).Valid | Should -BeTrue
     }
 
-    It 'is invalid when the sanity controls both misbehave — the environment is broken' {
+    It 'is invalid when the sanity controls both misbehave -- the environment is broken' {
         $r = Test-BatteryRunValid -HelloWorldWarned $false -ReputableFileClean $true
         $r.Valid | Should -BeFalse
         $r.Reason | Should -Match 'hello-world'
     }
 
-    It 'is invalid when a reputable file warns — reputation baseline is broken' {
+    It 'is invalid when a reputable file warns -- reputation baseline is broken' {
         $r = Test-BatteryRunValid -HelloWorldWarned $true -ReputableFileClean $false
         $r.Valid | Should -BeFalse
         $r.Reason | Should -Match 'reputable'

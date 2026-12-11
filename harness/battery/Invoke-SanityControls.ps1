@@ -5,8 +5,8 @@
 
 .DESCRIPTION
     A battery run is only valid if its environment can actually produce warnings:
-      1. hello-world control — a fresh unsigned build MUST draw a SmartScreen warning.
-      2. reputable-file control — a known-reputable file must NOT warn.
+      1. hello-world control -- a fresh unsigned build MUST draw a SmartScreen warning.
+      2. reputable-file control -- a known-reputable file must NOT warn.
     Both are human-observed on the VM (a dialog appearing is the signal); this
     script records the operator's answers and refuses to certify a broken run.
 
@@ -36,7 +36,7 @@ if ($verdict.Valid) {
     Write-Host 'PASS: sanity controls behaved; this run is valid to trust.'
     exit 0
 } else {
-    Write-Warning ("FAIL: environment broken — {0}" -f $verdict.Reason)
+    Write-Warning ("FAIL: environment broken -- {0}" -f $verdict.Reason)
     Write-Warning 'Do NOT trust any other observation from this VM state. Fix the environment and re-run.'
     exit 1
 }

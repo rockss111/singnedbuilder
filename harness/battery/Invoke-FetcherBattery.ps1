@@ -54,7 +54,7 @@ function Add-Result {
     }
 }
 
-# curl.exe — built into Windows 10 1803+ and all Windows 11.
+# curl.exe -- built into Windows 10 1803+ and all Windows 11.
 $curlTarget = Join-Path $scratch 'curl.bin'
 try {
     & curl.exe -sSL -o $curlTarget $SourceUrl
@@ -62,9 +62,9 @@ try {
     Add-Result -Fetcher 'curl.exe' -File $curlTarget
 } catch { Add-Result -Fetcher 'curl.exe' -File $curlTarget -Note $_.Exception.Message }
 
-# bitsadmin — legacy but still present on Win10/Win11. BITS is asynchronous:
+# bitsadmin -- legacy but still present on Win10/Win11. BITS is asynchronous:
 # poll the job to a terminal state (bounded) so a slow link cannot be misrecorded
-# as "no file" or "unmarked" — a false pass the sanity controls exist to catch.
+# as "no file" or "unmarked" -- a false pass the sanity controls exist to catch.
 $bitsTarget = Join-Path $scratch 'bits.bin'
 try {
     $jobName = 'harness-bits'
@@ -85,7 +85,7 @@ try {
     Add-Result -Fetcher "Invoke-WebRequest (PS $($PSVersionTable.PSVersion))" -File $iwrTarget
 } catch { Add-Result -Fetcher 'Invoke-WebRequest' -File $iwrTarget -Note $_.Exception.Message }
 
-# .NET WebClient — the third documented candidate in spec #1.
+# .NET WebClient -- the third documented candidate in spec #1.
 $wcTarget = Join-Path $scratch 'wc.bin'
 try {
     (New-Object Net.WebClient).DownloadFile($SourceUrl, $wcTarget)
