@@ -82,9 +82,9 @@ messages naming the problem (missing fields, missing icon, absent lure style).
 
 ## Extracting assets from genuine installers
 
-The shipped built-in icons are simple placeholders. For a more authentic look,
-extract the real assets from the vendor's own installer — this is the
-procedure Operator overrides exist to supplement:
+The shipped built-in icons are hand-generated placeholders, not extracted
+assets. For a more authentic look, extract the real assets from the vendor's
+own installer — this is the procedure Operator overrides exist to supplement:
 
 1. Download the genuine installer from the vendor's official site (Adobe
    Acrobat, Zoom, OneDrive, Microsoft 365 — each publishes a direct download).

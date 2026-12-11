@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/rockss111/singnedbuilder/internal/kit"
+	"github.com/rockss111/singnedbuilder/internal/persona"
 )
 
 // fakeMSI is a fixture Payload stand-in: arbitrary bytes carrying the OLE
@@ -604,13 +605,19 @@ func TestBuildRejectsPackWhoseIconIsNotInServerFiles(t *testing.T) {
 	}
 }
 
-// AC (issue #5): four built-in packs ship — Adobe, Zoom, OneDrive, O365 —
-// and each passes validation at this boundary. Every built-in must produce a
-// complete Kit: its icon shipped under its persona-named path, listed in the
-// manifest, referenced by the Decoy page, and both lure pretext styles
-// present with the credential-prompt preparation line (user story 15).
+// AC (issue #5): every built-in pack that ships must pass validation at this
+// boundary and produce a complete Kit: its icon shipped under its
+// persona-named path, listed in the manifest, referenced by the Decoy page,
+// and both lure pretext styles present with the credential-prompt preparation
+// line (user story 15). The list comes from what actually ships, so a new
+// pack directory is covered the moment it is embedded; the spec's exact set
+// of four is pinned in the persona package's tests.
 func TestAllBuiltInPacksProduceCompleteKits(t *testing.T) {
-	for _, name := range []string{"adobe", "zoom", "onedrive", "o365"} {
+	builtIns := persona.BuiltIns()
+	if len(builtIns) == 0 {
+		t.Fatal("no built-in packs embedded")
+	}
+	for _, name := range builtIns {
 		t.Run(name, func(t *testing.T) {
 			msiPath, _ := fakeMSI(t)
 			outDir := filepath.Join(t.TempDir(), "kit")

@@ -24,6 +24,23 @@ func TestAdobePackLoads(t *testing.T) {
 	}
 }
 
+// The spec (issue #1, story 4; issue #5) ships exactly these four built-ins.
+// Coverage tests derive from BuiltIns() so everything embedded is validated;
+// this pin keeps the advertised set an explicit product decision — adding a
+// fifth pack must update this list on purpose.
+func TestBuiltInsPinTheFourSpecBuiltins(t *testing.T) {
+	got := persona.BuiltIns()
+	want := []string{"adobe", "o365", "onedrive", "zoom"}
+	if len(got) != len(want) {
+		t.Fatalf("BuiltIns() = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("BuiltIns()[%d] = %q, want %q", i, got[i], want[i])
+		}
+	}
+}
+
 func TestUnknownPersonaIsAnError(t *testing.T) {
 	_, err := persona.Load("acme")
 	if err == nil || !strings.Contains(err.Error(), "not found") {

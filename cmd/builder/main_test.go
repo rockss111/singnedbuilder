@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/rockss111/singnedbuilder/internal/persona"
 )
 
 // The spike's acceptance bar is behavioral: the produced exe must run on a
@@ -83,13 +85,15 @@ func TestBuildSelectsBuiltInPersonasAndOperatorPackDirs(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for i, persona := range []string{"adobe", "zoom", "onedrive", "o365"} {
+	// Iterate what actually ships: the usage text advertises persona.BuiltIns(),
+	// so every advertised name must build through the CLI.
+	for i, name := range persona.BuiltIns() {
 		var out bytes.Buffer
-		code := run([]string{"build", "-payload", msi, "-persona", persona,
+		code := run([]string{"build", "-payload", msi, "-persona", name,
 			"-server-url", "https://updates.example-host.net",
 			"-out", filepath.Join(dir, fmt.Sprintf("kit-%d", i))}, &out)
 		if code != 0 {
-			t.Errorf("persona %q: exit code = %d (output: %s)", persona, code, out.String())
+			t.Errorf("persona %q: exit code = %d (output: %s)", name, code, out.String())
 		}
 	}
 
