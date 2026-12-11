@@ -57,6 +57,7 @@ jobs:
           .\builder.exe gui -selftest
           if ($LASTEXITCODE -ne 0) { throw "GUI self-test failed with exit $($LASTEXITCODE)" }
 
+      # Operators verify their download against this (docs/release.md).
       - name: Compute SHA-256 checksum
         shell: pwsh
         run: |
