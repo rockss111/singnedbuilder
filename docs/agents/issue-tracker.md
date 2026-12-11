@@ -10,7 +10,7 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 - **Make an issue a sub-issue of a parent**: `gh issue create --parent <parent> ...`, or `gh issue edit <parent> --add-sub-issue <child>` afterwards (`gh` 2.94+). Older `gh`: `gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<child-db-id>` (database id, as in **Blocking** below). Without sub-issues, put `Part of #<parent>` at the top of the child body.
 - **Comment on an issue**: `gh issue comment <number> --body "..."`
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
-- **Close**: `gh issue close <number> --comment "..."`. Resolving includes dropping the issue's `ready-for-agent` label (`gh issue edit <n> --remove-label ready-for-agent`) so closed work stops showing up as pending.
+- **Close**: `gh issue close <number> --comment "..."`. Resolving includes dropping the issue's `ready-for-agent` label (`gh issue edit <n> --remove-label ready-for-agent`) so closed work stops showing up as pending, and ticking the body's acceptance-criteria checkboxes (`gh issue view <n> --json body`, tick the ones the evidence supports, `gh issue edit <n> --body-file -`) so a closed issue does not read as unfinished.
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
