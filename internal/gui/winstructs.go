@@ -4,6 +4,9 @@
 // on every host lets TestWinStructSizes pin their sizes against the headers in
 // ordinary `go test` runs, instead of leaving layout drift to surface in the CI
 // Windows self-test or on an Operator's machine.
+//
+// Derivation sources and adjudication rulings for these layouts:
+// docs/win32-interop.md.
 package gui
 
 // wndclassEx mirrors WNDCLASSEXW (winuser.h), the structure RegisterClassExW

@@ -15,6 +15,9 @@
 // stdlib's LoadDLL applies that safe search only to the DLLs Go itself
 // imports (kernel32, shell32, advapi32, ...); user32, gdi32, comdlg32 and
 // ole32 are not among them, so loadSystemDLL loads those explicitly.
+//
+// Binding facts -- struct derivations, DLL attributions, verification sources
+// -- are logged in docs/win32-interop.md.
 package gui
 
 import (

@@ -45,7 +45,9 @@ boundary. All build logic stays in `internal/kit`; the GUI maps controls to a
   C header value in ordinary `go test` runs — truncation or a wrong struct
   variant fails there before any push. What no net reaches is the dialog
   calls themselves: opening and dismissing open/file and folder-browse
-  dialogs is first exercised on an Operator's machine.
+  dialogs is first exercised on an Operator's machine. The binding facts behind
+  these nets — how each size was derived, which DLL owns which export, where to
+  verify — are logged in `docs/win32-interop.md`.
 - Classic (non-themed) control visuals: no v6 comctl32 manifest ships yet, so
   controls render in the classic style. Acceptable for an internal tool;
   packaging (issue #8) may add a manifest and the `windowsgui` subsystem so a
