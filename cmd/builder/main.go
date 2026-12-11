@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/rockss111/singnedbuilder/internal/kit"
+	"github.com/rockss111/singnedbuilder/internal/persona"
 )
 
 // version identifies this build; CI's smoke-run asserts it executed the
@@ -26,7 +27,7 @@ func main() {
 func run(args []string, out io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprintf(out, "builder %s: no operation given\n", version)
-		fmt.Fprint(out, usage)
+		fmt.Fprint(out, usageText())
 		return 0
 	}
 	switch args[0] {
@@ -34,21 +35,27 @@ func run(args []string, out io.Writer) int {
 		return runBuild(args[1:], out)
 	default:
 		fmt.Fprintf(out, "builder %s: unknown operation %q\n", version, args[0])
-		fmt.Fprint(out, usage)
+		fmt.Fprint(out, usageText())
 		return 2
 	}
 }
 
-const usage = `usage:
+// usageText builds the help from the packs that actually ship, so the
+// built-in list can never drift from the embedded pack directory.
+func usageText() string {
+	return fmt.Sprintf(`usage:
   builder build -payload <local MSI> (-persona <name> | -pack-dir <dir>) -server-url <URL> -out <dir> [-tenant <string>]...
 
 Assembles a complete Kit (Decoy page, Install command, Persona installer,
-pinned Payload, hash manifest, Lure messages) into <dir>. Built-in personas:
-adobe, zoom, onedrive, o365. -pack-dir points at an Operator-supplied pack
-directory instead of a built-in (see docs/persona-packs.md). -tenant may be
-repeated for each string that must stay out of Target-visible text (e.g., the
-tenant host).
-`
+pinned Payload, hash manifest, Lure messages) into <dir>.
+
+Built-in personas: %s
+
+-pack-dir points at an Operator-supplied pack directory instead of a
+built-in (see docs/persona-packs.md). -tenant may be repeated for each
+string that must stay out of Target-visible text (e.g., the tenant host).
+`, strings.Join(persona.BuiltIns(), ", "))
+}
 
 type buildFlags struct {
 	payload   string
@@ -68,7 +75,7 @@ func runBuild(args []string, out io.Writer) int {
 	var f buildFlags
 	fs := flag.NewFlagSet("build", flag.ContinueOnError)
 	fs.StringVar(&f.payload, "payload", "", "local Payload MSI to pin")
-	fs.StringVar(&f.persona, "persona", "", "Persona pack name (built-in: adobe, zoom, onedrive, o365)")
+	fs.StringVar(&f.persona, "persona", "", "Persona pack name (built-in: "+strings.Join(persona.BuiltIns(), ", ")+")")
 	fs.StringVar(&f.packDir, "pack-dir", "", "Operator-supplied pack directory (instead of -persona)")
 	fs.StringVar(&f.serverURL, "server-url", "", "base URL the Kit will be hosted at")
 	fs.StringVar(&f.out, "out", "", "Kit output directory")

@@ -56,6 +56,8 @@ type Result struct {
 func Build(req Request) (*Result, error) {
 	var pack *persona.Pack
 	switch {
+	case req.PackDir != "" && req.Persona != "":
+		return nil, fmt.Errorf("use exactly one of Persona and PackDir, not both")
 	case req.PackDir != "":
 		var err error
 		pack, err = persona.LoadDir(req.PackDir)
@@ -316,9 +318,9 @@ func checkForbidden(kitDir string, forbidden []string) error {
 		if err != nil {
 			return err
 		}
-		// Binary assets (.msi payload, .ico icon) are exempt: the masquerade
+		// Binary assets (.msi payload, icon files) are exempt: the masquerade
 		// only has to hold for text a human reads.
-		if d.IsDir() || strings.HasSuffix(path, ".msi") || strings.HasSuffix(path, ".ico") {
+		if d.IsDir() || strings.HasSuffix(path, ".msi") || strings.HasSuffix(path, ".ico") || strings.HasSuffix(path, ".png") {
 			return nil
 		}
 		data, err := os.ReadFile(path)

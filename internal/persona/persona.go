@@ -58,6 +58,22 @@ type InstallerText struct {
 	Failure     string `json:"failure"`
 }
 
+// BuiltIns lists the built-in pack names, sorted, derived from the embedded
+// packs directory so help text can never drift from what actually ships.
+func BuiltIns() []string {
+	entries, err := packs.ReadDir("packs")
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, e := range entries {
+		if e.IsDir() {
+			names = append(names, e.Name())
+		}
+	}
+	return names
+}
+
 // Load returns the named built-in Persona pack. Unknown names are errors that
 // name the available packs, so a typo never silently produces a bare Kit.
 func Load(name string) (*Pack, error) {
@@ -69,9 +85,9 @@ func Load(name string) (*Pack, error) {
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return nil, fmt.Errorf("persona pack %q is malformed: %w", name, err)
 	}
-	icon, err := packs.ReadFile("packs/" + name + "/icon.ico")
+	icon, err := packs.ReadFile("packs/" + name + "/" + iconName(&p))
 	if err != nil {
-		return nil, fmt.Errorf("persona pack %q is missing its icon asset (icon.ico)", name)
+		return nil, fmt.Errorf("persona pack %q is missing its icon asset (%s)", name, iconName(&p))
 	}
 	p.IconData = icon
 	if err := p.Validate(); err != nil {
@@ -93,9 +109,9 @@ func LoadDir(dir string) (*Pack, error) {
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return nil, fmt.Errorf("operator pack %s is malformed: %w", dir, err)
 	}
-	icon, err := os.ReadFile(filepath.Join(dir, "icon.ico"))
+	icon, err := os.ReadFile(filepath.Join(dir, iconName(&p)))
 	if err != nil {
-		return nil, fmt.Errorf("operator pack %q is missing its icon asset (icon.ico in the pack directory)", p.Name)
+		return nil, fmt.Errorf("operator pack %s is missing its icon asset (%s in the pack directory)", dir, iconName(&p))
 	}
 	p.IconData = icon
 	if err := p.Validate(); err != nil {
@@ -127,15 +143,38 @@ func (p *Pack) Validate() error {
 			return fmt.Errorf("missing lure template for pretext style %q", style)
 		}
 	}
+	// Upload-list completeness: every file the Kit hosts must be listed, or
+	// the Operator's upload misses one and the Kit 404s at run time.
+	listed := make(map[string]bool, len(p.ServerFiles))
+	for _, name := range p.ServerFiles {
+		listed[name] = true
+	}
+	for _, hosted := range []string{"index.html", p.PayloadFile, p.InstallerFile, p.IconFile} {
+		if !listed[hosted] {
+			return fmt.Errorf("serverFiles must list every hosted file; %q is missing", hosted)
+		}
+	}
 	if err := p.validateIcon(); err != nil {
 		return err
 	}
-	for _, name := range p.ServerFiles {
-		if name == p.IconFile {
-			return nil
+	// The credential-prompt preparation line (user story 15) is part of the
+	// pack contract, so it is enforced here for every pack, built-in or not.
+	for _, style := range []string{"setup-completion", "verify-to-continue"} {
+		lower := strings.ToLower(p.Lures[style])
+		if !strings.Contains(lower, "password") && !strings.Contains(lower, "permission") && !strings.Contains(lower, "administrator") {
+			return fmt.Errorf("lure template for pretext style %q lacks the credential-prompt preparation line (mention the password or permission prompt)", style)
 		}
 	}
-	return fmt.Errorf("iconFile %q must be listed in serverFiles so the upload list stays complete", p.IconFile)
+	return nil
+}
+
+// iconName is the file a pack directory must carry its icon asset under:
+// it follows the extension the pack will serve the icon as.
+func iconName(p *Pack) string {
+	if strings.HasSuffix(p.IconFile, ".png") {
+		return "icon.png"
+	}
+	return "icon.ico"
 }
 
 // validateIcon checks that the pack actually carries an icon asset and that

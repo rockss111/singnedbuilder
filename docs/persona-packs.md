@@ -9,8 +9,9 @@ assembly boundary and rejects malformed ones with clear errors.
 
 ```
 <pack-dir>/
-  pack.json   # the schema below (required)
-  icon.ico    # the pack's icon asset (required; served under iconFile's name)
+  pack.json          # the schema below (required)
+  icon.ico / icon.png  # the pack's icon asset (required; named to match
+                       # iconFile's extension; served under iconFile's name)
 ```
 
 Built-in packs live in `internal/persona/packs/<name>/` and ship inside the
@@ -26,7 +27,7 @@ Builder binary. The four built-ins are **adobe**, **zoom**, **onedrive**, and
 | `payloadFile` | string | yes | Persona-named server path of the pinned Payload MSI (ADR-0003). |
 | `installerFile` | string | yes | Persona-named server path of the Persona installer (HTA). |
 | `iconFile` | string | yes | Persona-named server path of the icon; must end in `.ico` or `.png`, and must be listed in `serverFiles`. |
-| `serverFiles` | string[] | yes* | Every file the Operator hosts, upload list included. `iconFile` must appear here. (*implicitly required: `iconFile` must be listed) |
+| `serverFiles` | string[] | yes | Every file the Operator hosts. Must list `index.html`, `payloadFile`, `installerFile`, and `iconFile` — a missing entry fails validation rather than 404ing at run time. |
 | `decoyText.title` | string | yes | `<title>` of the Decoy page. |
 | `decoyText.heading` | string | yes | Main heading of the Decoy page. |
 | `decoyText.description` | string | no | Supporting copy on the Decoy page. |
@@ -43,11 +44,13 @@ rejection message, never a silently broken Kit):
 - All fields marked *required* must be non-empty.
 - Both lure pretext styles must be present per pack.
 - **Both lure templates must include the credential-prompt preparation line**
-  (user story 15): tell the Target to expect an administrator-permission or
-  password prompt so a standard-user Target is not surprised mid-install.
-- The pack directory must contain an `icon.ico` whose bytes are shaped like an
-  `.ico` (or `.png`, matching the `iconFile` extension).
-- `iconFile` must be listed in `serverFiles`.
+  (user story 15): each template must mention the prompt (contains "password",
+  "permission", or "administrator", case-insensitive) so a standard-user Target
+  is not surprised mid-install.
+- The pack directory must contain the icon asset (`icon.ico`, or `icon.png` if
+  `iconFile` ends in `.png`) whose bytes are shaped like that file type.
+- `serverFiles` must list every hosted file: `index.html`, `payloadFile`,
+  `installerFile`, and `iconFile`.
 - No Target-visible text may contain "ScreenConnect" or any Operator-declared
   tenant string (`-tenant`); the boundary scans what it writes and rejects
   leaks. Pack names, file names, and texts are Target-visible.
@@ -95,7 +98,7 @@ procedure Operator overrides exist to supplement:
      usually surfaces `.ico`/`.dll` resources without installing anything.
 3. Convert to `.ico` if needed (multi-size 16–256 px preferred; Windows
    renders smaller sizes in dialogs and the taskbar).
-4. Replace `<pack>/icon.ico` (and adjust texts to match what you observed in
+4. Replace the pack's icon asset (and adjust texts to match what you observed in
    the genuine UI: window titles, progress/failure wording).
 5. Rebuild — validation checks the icon's shape at the boundary, so a wrong
    format is rejected with a clear error rather than shipping broken.
@@ -106,8 +109,9 @@ the small strings is what sells the Decoy and installer UI.
 
 ## Adding a Persona without Builder changes
 
-1. Create a directory with a valid `pack.json` and `icon.ico`.
+1. Create a directory with a valid `pack.json` and icon asset.
 2. Validate by building: `builder build ... -pack-dir <dir>` — any schema or
    masquerade violation fails loudly here.
-3. To make it built-in, drop the directory into `internal/persona/packs/` and
-   add its name to the built-in list in `cmd/builder/main.go`'s usage text.
+3. To make it built-in, drop the directory into `internal/persona/packs/`:
+   the CLI's built-in list is derived from what ships there, so no code
+   change is needed.

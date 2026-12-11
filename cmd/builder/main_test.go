@@ -98,9 +98,9 @@ func TestBuildSelectsBuiltInPersonasAndOperatorPackDirs(t *testing.T) {
 		t.Fatal(err)
 	}
 	packJSON := `{"name":"acme","displayName":"Acme Setup","payloadFile":"Acme.msi",` +
-		`"installerFile":"Acme.hta","iconFile":"Acme.ico","serverFiles":["Acme.ico"],` +
+		`"installerFile":"Acme.hta","iconFile":"Acme.ico","serverFiles":["index.html","Acme.msi","Acme.hta","Acme.ico"],` +
 		`"decoyText":{"title":"t","heading":"h"},"installerText":{"failure":"f"},` +
-		`"lures":{"setup-completion":"a","verify-to-continue":"b"}}`
+		`"lures":{"setup-completion":"a password prompt may appear","verify-to-continue":"b permission prompt"}}`
 	if err := os.WriteFile(filepath.Join(packDir, "pack.json"), []byte(packJSON), 0o644); err != nil {
 		t.Fatal(err)
 	}

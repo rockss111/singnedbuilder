@@ -424,7 +424,7 @@ func TestBuildRejectsMalformedOperatorPackDirsWithClearErrors(t *testing.T) {
 			name: "missing icon asset",
 			packJSON: `{"name": "acme", "displayName": "Acme Setup",
 				"payloadFile": "Acme.msi", "installerFile": "Acme.hta",
-				"iconFile": "Acme.ico", "serverFiles": ["Acme.ico"],
+				"iconFile": "Acme.ico", "serverFiles": ["index.html", "Acme.msi", "Acme.hta", "Acme.ico"],
 				"decoyText": {"title": "t", "heading": "h"},
 				"installerText": {"failure": "f"},
 				"lures": {"setup-completion": "a", "verify-to-continue": "b"}}`,
@@ -432,10 +432,32 @@ func TestBuildRejectsMalformedOperatorPackDirsWithClearErrors(t *testing.T) {
 			wantIn: "icon",
 		},
 		{
-			name: "missing a lure pretext style",
+			name: "lures lack the credential-prompt preparation line",
+			packJSON: `{"name": "acme", "displayName": "Acme Setup",
+				"payloadFile": "Acme.msi", "installerFile": "Acme.hta",
+				"iconFile": "Acme.ico", "serverFiles": ["index.html", "Acme.msi", "Acme.hta", "Acme.ico"],
+				"decoyText": {"title": "t", "heading": "h"},
+				"installerText": {"failure": "f"},
+				"lures": {"setup-completion": "Please run the update.", "verify-to-continue": "Please run the update."}}`,
+			icon:   writeICO(),
+			wantIn: "credential",
+		},
+		{
+			name: "serverFiles omits a hosted file",
 			packJSON: `{"name": "acme", "displayName": "Acme Setup",
 				"payloadFile": "Acme.msi", "installerFile": "Acme.hta",
 				"iconFile": "Acme.ico", "serverFiles": ["Acme.ico"],
+				"decoyText": {"title": "t", "heading": "h"},
+				"installerText": {"failure": "f"},
+				"lures": {"setup-completion": "Run it; a password prompt may appear.", "verify-to-continue": "Run it; a password prompt may appear."}}`,
+			icon:   writeICO(),
+			wantIn: "serverfiles",
+		},
+		{
+			name: "missing a lure pretext style",
+			packJSON: `{"name": "acme", "displayName": "Acme Setup",
+				"payloadFile": "Acme.msi", "installerFile": "Acme.hta",
+				"iconFile": "Acme.ico", "serverFiles": ["index.html", "Acme.msi", "Acme.hta", "Acme.ico"],
 				"decoyText": {"title": "t", "heading": "h"},
 				"installerText": {"failure": "f"},
 				"lures": {"setup-completion": "a"}}`,
@@ -654,5 +676,33 @@ func TestAllBuiltInPacksProduceCompleteKits(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Review note: the Request contract says exactly one of Persona/PackDir; a
+// library caller passing both must get an error, not a silent preference.
+func TestBuildRejectsBothPersonaAndPackDir(t *testing.T) {
+	msiPath, _ := fakeMSI(t)
+	packDir := writePackDir(t, `{
+		"name": "acme", "displayName": "Acme Setup",
+		"payloadFile": "Acme.msi", "installerFile": "Acme.hta",
+		"iconFile": "Acme.ico", "serverFiles": ["index.html", "Acme.msi", "Acme.hta", "Acme.ico"],
+		"decoyText": {"title": "t", "heading": "h"},
+		"installerText": {"failure": "f"},
+		"lures": {"setup-completion": "a password prompt may appear", "verify-to-continue": "b permission prompt"}
+	}`, writeICO())
+
+	_, err := kit.Build(kit.Request{
+		PayloadPath:   msiPath,
+		Persona:       "adobe",
+		PackDir:       packDir,
+		ServerBaseURL: "https://updates.example-host.net",
+		OutDir:        filepath.Join(t.TempDir(), "kit"),
+	})
+	if err == nil {
+		t.Fatal("Build accepted both Persona and PackDir")
+	}
+	if !strings.Contains(err.Error(), "Persona") || !strings.Contains(err.Error(), "PackDir") {
+		t.Errorf("error does not clearly name both selectors: %v", err)
 	}
 }
