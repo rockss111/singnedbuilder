@@ -40,9 +40,12 @@ boundary. All build logic stays in `internal/kit`; the GUI maps controls to a
 - The window glue cannot be exercised on the Linux dev machine or in `go
   test`; its safety net is `builder gui -selftest` (create the window, pump
   messages, exit) smoke-run on the CI Windows runner, plus `GOOS=windows
-  go vet` in CI. Hand-laid-out dialog structs (open/file, folder browse) are
-  the residual risk CI cannot reach — first real exercise is an Operator's
-  machine.
+  go vet` in CI. Struct layouts get one more net: the hand-laid-out types
+  live in a build-tag-free file so `TestWinStructSizes` pins each size to its
+  C header value in ordinary `go test` runs — truncation or a wrong struct
+  variant fails there before any push. What no net reaches is the dialog
+  calls themselves: opening and dismissing open/file and folder-browse
+  dialogs is first exercised on an Operator's machine.
 - Classic (non-themed) control visuals: no v6 comctl32 manifest ships yet, so
   controls render in the classic style. Acceptable for an internal tool;
   packaging (issue #8) may add a manifest and the `windowsgui` subsystem so a
