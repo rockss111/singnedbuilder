@@ -65,7 +65,10 @@ jobs:
           $out = .\builder.exe
           Write-Host $out
           if ($LASTEXITCODE -ne 0) { throw "builder.exe exited $($LASTEXITCODE)" }
-          if ($out -notmatch 'builder') { throw "unexpected output: $out" }
+          # Join first: on multi-line output, -match filters per line, so a
+          # matching line among non-matching ones would false-alarm.
+          $text = $out -join "`n"
+          if ($text -notmatch 'builder') { throw "unexpected output: $text" }
       # The battery runs on Windows PowerShell 5.1, whose loader reads
       # UTF-8-without-BOM scripts as ANSI and whose grammar rejects PS7-only
       # syntax; parse every harness script under it here so those bugs fail CI
