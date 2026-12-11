@@ -1,0 +1,28 @@
+{
+  "name": "onedrive",
+  "displayName": "OneDrive Updater",
+  "payloadFile": "OneDriveUpdate.msi",
+  "installerFile": "OneDriveUpdate.hta",
+  "iconFile": "OneDriveUpdate.ico",
+  "serverFiles": [
+    "index.html",
+    "OneDriveUpdate.hta",
+    "OneDriveUpdate.msi",
+    "OneDriveUpdate.ico"
+  ],
+  "decoyText": {
+    "title": "OneDrive Updater — installation instructions",
+    "heading": "OneDrive Updater",
+    "description": "To finish updating OneDrive so your files keep syncing, follow the steps below."
+  },
+  "installerText": {
+    "windowTitle": "OneDrive Updater",
+    "progress": "Downloading updates. Please wait…",
+    "complete": "Update installed successfully.",
+    "failure": "The update could not be downloaded right now. Please check your internet connection and try again."
+  },
+  "lures": {
+    "setup-completion": "Hi {target}, we finished setting up your machine for shared file sync. One last step is pending on your computer: a OneDrive updater needs to run before your folders start syncing again. Open the link below, copy the one line shown, paste it into the Run box (press the Windows key and R together), and press Enter. If a window asks for administrator permission or your password partway through, that is normal — enter it and the update will finish on its own.",
+    "verify-to-continue": "Hi {target}, IT needs you to verify your machine before file syncing can resume. OneDrive has a pending updater: open the link below, copy the one line shown, paste it into the Run box (press the Windows key and R together), and press Enter. A window may ask for administrator permission or your password as part of the update — that is expected, and entering it completes the verification."
+  }
+}

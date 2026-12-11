@@ -25,9 +25,9 @@ func TestAdobePackLoads(t *testing.T) {
 }
 
 func TestUnknownPersonaIsAnError(t *testing.T) {
-	_, err := persona.Load("zoom")
+	_, err := persona.Load("acme")
 	if err == nil || !strings.Contains(err.Error(), "not found") {
-		t.Errorf("Load(zoom) error = %v, want a clear not-found", err)
+		t.Errorf("Load(acme) error = %v, want a clear not-found", err)
 	}
 }
 

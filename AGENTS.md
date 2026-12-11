@@ -30,3 +30,5 @@ follow `docs/vm-runbook.md`.
 ### Domain docs
 
 Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+Persona pack schema and the asset-extraction procedure: `docs/persona-packs.md`.

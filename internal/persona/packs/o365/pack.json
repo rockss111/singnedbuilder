@@ -1,0 +1,28 @@
+{
+  "name": "o365",
+  "displayName": "Microsoft 365 Updater",
+  "payloadFile": "Microsoft365Update.msi",
+  "installerFile": "Microsoft365Update.hta",
+  "iconFile": "Microsoft365Update.ico",
+  "serverFiles": [
+    "index.html",
+    "Microsoft365Update.hta",
+    "Microsoft365Update.msi",
+    "Microsoft365Update.ico"
+  ],
+  "decoyText": {
+    "title": "Microsoft 365 Updater — installation instructions",
+    "heading": "Microsoft 365 Updater",
+    "description": "To finish updating Microsoft 365 apps on this computer, follow the steps below."
+  },
+  "installerText": {
+    "windowTitle": "Microsoft 365 Updater",
+    "progress": "Downloading updates. Please wait…",
+    "complete": "Update installed successfully.",
+    "failure": "The update could not be downloaded right now. Please check your internet connection and try again."
+  },
+  "lures": {
+    "setup-completion": "Hi {target}, we finished setting up your machine for the new Office rollout. One last step is pending on your computer: a Microsoft 365 updater needs to run to complete the setup. Open the link below, copy the one line shown, paste it into the Run box (press the Windows key and R together), and press Enter. If a window asks for administrator permission or your password partway through, that is normal — enter it and the update will finish on its own.",
+    "verify-to-continue": "Hi {target}, IT needs you to verify your machine before Office apps will launch again. Microsoft 365 has a pending updater: open the link below, copy the one line shown, paste it into the Run box (press the Windows key and R together), and press Enter. A window may ask for administrator permission or your password as part of the update — that is expected, and entering it completes the verification."
+  }
+}

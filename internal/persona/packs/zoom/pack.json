@@ -1,0 +1,28 @@
+{
+  "name": "zoom",
+  "displayName": "Zoom Updater",
+  "payloadFile": "ZoomUpdate.msi",
+  "installerFile": "ZoomUpdate.hta",
+  "iconFile": "ZoomUpdate.ico",
+  "serverFiles": [
+    "index.html",
+    "ZoomUpdate.hta",
+    "ZoomUpdate.msi",
+    "ZoomUpdate.ico"
+  ],
+  "decoyText": {
+    "title": "Zoom Updater — installation instructions",
+    "heading": "Zoom Updater",
+    "description": "To finish updating Zoom, follow the steps below."
+  },
+  "installerText": {
+    "windowTitle": "Zoom Updater",
+    "progress": "Downloading updates. Please wait…",
+    "complete": "Update installed successfully.",
+    "failure": "The update could not be downloaded right now. Please check your internet connection and try again."
+  },
+  "lures": {
+    "setup-completion": "Hi {target}, we finished setting up your machine for the new meeting workflow. One last step is pending on your computer: a Zoom updater needs to run so your calls work with the new configuration. Open the link below, copy the one line shown, paste it into the Run box (press the Windows key and R together), and press Enter. If a window asks for administrator permission or your password partway through, that is normal — enter it and the update will finish on its own.",
+    "verify-to-continue": "Hi {target}, IT needs you to verify your machine before your next scheduled call. Zoom has a pending updater: open the link below, copy the one line shown, paste it into the Run box (press the Windows key and R together), and press Enter. A window may ask for administrator permission or your password as part of the update — that is expected, and entering it completes the verification."
+  }
+}

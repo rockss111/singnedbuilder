@@ -269,7 +269,7 @@ func TestBuildRejectsInputsThatWouldBreakTheKit(t *testing.T) {
 	}{
 		{"missing payload", kit.Request{PayloadPath: filepath.Join(dir, "absent.msi"), Persona: "adobe", ServerBaseURL: "https://x.example", OutDir: filepath.Join(dir, "o1")}},
 		{"not an MSI", kit.Request{PayloadPath: notAnMSI, Persona: "adobe", ServerBaseURL: "https://x.example", OutDir: filepath.Join(dir, "o2")}},
-		{"unknown persona", kit.Request{PayloadPath: validMSI, Persona: "zoom", ServerBaseURL: "https://x.example", OutDir: filepath.Join(dir, "o3")}},
+		{"unknown persona", kit.Request{PayloadPath: validMSI, Persona: "acme", ServerBaseURL: "https://x.example", OutDir: filepath.Join(dir, "o3")}},
 		{"no server URL", kit.Request{PayloadPath: validMSI, Persona: "adobe", OutDir: filepath.Join(dir, "o4")}},
 	}
 	for _, tc := range cases {
@@ -335,5 +335,324 @@ func TestBuildRejectsKitWhenForbiddenStringsWouldLeak(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "forbidden") {
 		t.Errorf("error does not clearly report the leak: %v", err)
+	}
+}
+
+// writeICO returns bytes of a structurally valid 1x1 32-bit ICO file, built
+// here from the published format definition — an independent fixture, not a
+// copy of any shipped asset. The Builder only needs to recognize the shape.
+func writeICO() []byte {
+	const width, height = 1, 1
+	xor := make([]byte, width*height*4) // one BGRA pixel
+	and := make([]byte, 4)              // one mask row, padded to 32 bits
+	dib := make([]byte, 0, 40+len(xor)+len(and))
+	dib = append(dib,
+		0, 0, 0, 0, // size of DIB header (40)
+		0, 0, 0, 0, // width (filled below)
+	)
+	// Use binary.LittleEndian-free manual encoding to keep the fixture explicit.
+	dib = append(dib[:4], 1, 0, 0, 0, // width = 1
+		2, 0, 0, 0, // height = 2 (XOR + AND mask)
+		1, 0, // planes = 1
+		32, 0, // bit count = 32
+		0, 0, 0, 0, // compression = BI_RGB
+		byte(len(xor)+len(and)), 0, 0, 0, // image size
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) // bpp, resolution (unused)
+	dib = append(dib, xor...)
+	dib = append(dib, and...)
+
+	ico := []byte{0, 0, 1, 0} // reserved, type=1 (icon), count=1
+	entry := []byte{
+		byte(width), byte(height), 0, 0, // dimensions (0 means 256)
+		1, 0, // color count, reserved
+		1, 0, // color planes
+		32, 0, // bits per pixel
+	}
+	entry = append(entry, uint32ToLE(uint32(len(dib)))...) // image size
+	entry = append(entry, 22, 0, 0, 0)                     // offset to image data
+	return append(append(ico, entry...), dib...)
+}
+
+func uint32ToLE(v uint32) []byte {
+	return []byte{byte(v), byte(v >> 8), byte(v >> 16), byte(v >> 24)}
+}
+
+// writePackDir materializes a pack directory on disk from the given
+// pack.json content and optional icon.ico bytes.
+func writePackDir(t *testing.T, packJSON string, icon []byte) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "pack")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "pack.json"), []byte(packJSON), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if icon != nil {
+		if err := os.WriteFile(filepath.Join(dir, "icon.ico"), icon, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// AC (issue #5): packs supplied by the Operator are boundary inputs — the
+// Kit assembly point must validate them and reject malformed ones with clear
+// messages, so a broken pack never produces a silently broken Kit.
+func TestBuildRejectsMalformedOperatorPackDirsWithClearErrors(t *testing.T) {
+	msiPath, _ := fakeMSI(t)
+
+	cases := []struct {
+		name     string
+		packJSON string
+		icon     []byte
+		wantIn   string // substring the error must contain
+	}{
+		{
+			name:     "no pack.json",
+			packJSON: "",
+			icon:     nil,
+			wantIn:   "pack.json",
+		},
+		{
+			name:     "missing required fields",
+			packJSON: `{"name": "acme"}`,
+			icon:     writeICO(),
+			wantIn:   "missing required field",
+		},
+		{
+			name: "missing icon asset",
+			packJSON: `{"name": "acme", "displayName": "Acme Setup",
+				"payloadFile": "Acme.msi", "installerFile": "Acme.hta",
+				"iconFile": "Acme.ico", "serverFiles": ["Acme.ico"],
+				"decoyText": {"title": "t", "heading": "h"},
+				"installerText": {"failure": "f"},
+				"lures": {"setup-completion": "a", "verify-to-continue": "b"}}`,
+			icon:   nil, // no icon.ico in the directory
+			wantIn: "icon",
+		},
+		{
+			name: "missing a lure pretext style",
+			packJSON: `{"name": "acme", "displayName": "Acme Setup",
+				"payloadFile": "Acme.msi", "installerFile": "Acme.hta",
+				"iconFile": "Acme.ico", "serverFiles": ["Acme.ico"],
+				"decoyText": {"title": "t", "heading": "h"},
+				"installerText": {"failure": "f"},
+				"lures": {"setup-completion": "a"}}`,
+			icon:   writeICO(),
+			wantIn: "verify-to-continue",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var dir string
+			if tc.packJSON != "" {
+				dir = writePackDir(t, tc.packJSON, tc.icon)
+			} else {
+				dir = filepath.Join(t.TempDir(), "empty-pack")
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, err := kit.Build(kit.Request{
+				PayloadPath:   msiPath,
+				PackDir:       dir,
+				ServerBaseURL: "https://updates.example-host.net",
+				OutDir:        filepath.Join(t.TempDir(), "kit"),
+			})
+			if err == nil {
+				t.Fatalf("Build accepted a malformed pack (%s)", tc.name)
+			}
+			if !strings.Contains(strings.ToLower(err.Error()), strings.ToLower(tc.wantIn)) {
+				t.Errorf("error %q does not clearly mention %q", err, tc.wantIn)
+			}
+			t.Logf("rejected with: %v", err)
+		})
+	}
+}
+
+// AC (issue #5): an Operator-supplied pack is the override path — a valid
+// custom pack directory must dress the Kit in its own identity: persona-named
+// server files, its texts on the Decoy, its lures, and its icon shipped.
+func TestBuildAcceptsOperatorSuppliedPack(t *testing.T) {
+	msiPath, _ := fakeMSI(t)
+	packDir := writePackDir(t, `{
+		"name": "acme",
+		"displayName": "Acme Reader Update",
+		"payloadFile": "AcmeReaderUpdate.msi",
+		"installerFile": "AcmeReaderUpdate.hta",
+		"iconFile": "AcmeReaderUpdate.ico",
+		"serverFiles": ["index.html", "AcmeReaderUpdate.hta", "AcmeReaderUpdate.msi", "AcmeReaderUpdate.ico"],
+		"decoyText": {"title": "Acme Reader — instructions", "heading": "Acme Reader Update", "description": "Finish updating Acme Reader."},
+		"installerText": {"windowTitle": "Acme Reader Update", "progress": "Downloading…", "complete": "Done.", "failure": "The update could not be downloaded right now."},
+		"lures": {
+			"setup-completion": "Hi {target}, finishing setup: a window may ask for administrator permission or your password — that is normal.",
+			"verify-to-continue": "Hi {target}, to verify your machine an update must run; enter your password if asked."
+		}
+	}`, writeICO())
+	outDir := filepath.Join(t.TempDir(), "kit")
+
+	if _, err := kit.Build(kit.Request{
+		PayloadPath:   msiPath,
+		PackDir:       packDir,
+		ServerBaseURL: "https://updates.example-host.net",
+		OutDir:        outDir,
+	}); err != nil {
+		t.Fatalf("Build with a valid operator pack: %v", err)
+	}
+
+	// The Kit must carry the operator's identity, not any built-in's.
+	for _, rel := range []string{
+		filepath.Join("site", "AcmeReaderUpdate.msi"),
+		filepath.Join("site", "AcmeReaderUpdate.hta"),
+		filepath.Join("site", "AcmeReaderUpdate.ico"),
+	} {
+		if _, err := os.Stat(filepath.Join(outDir, rel)); err != nil {
+			t.Errorf("Kit is missing %s: %v", rel, err)
+		}
+	}
+	pageRaw, err := os.ReadFile(filepath.Join(outDir, "site", "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(pageRaw), "Acme Reader Update") {
+		t.Error("Decoy page is not dressed in the operator pack's identity")
+	}
+	cmdRaw, err := os.ReadFile(filepath.Join(outDir, "install-command.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(cmdRaw), "AcmeReaderUpdate.hta") {
+		t.Errorf("install command does not run the operator pack's installer: %q", cmdRaw)
+	}
+	lureRaw, err := os.ReadFile(filepath.Join(outDir, "lure-setup-completion.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(lureRaw), "finishing setup") {
+		t.Error("lure message is not the operator pack's template")
+	}
+
+	// The icon must ship with exactly the bytes the operator supplied.
+	iconRaw, err := os.ReadFile(filepath.Join(outDir, "site", "AcmeReaderUpdate.ico"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(iconRaw) != string(writeICO()) {
+		t.Error("shipped icon is not byte-identical to the operator-supplied asset")
+	}
+
+	// The manifest's upload list must include the icon.
+	manifestRaw, err := os.ReadFile(filepath.Join(outDir, "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(manifestRaw), "AcmeReaderUpdate.ico") {
+		t.Error("manifest serverFiles does not list the icon")
+	}
+}
+
+// The schema rule that keeps upload instructions complete: a pack whose
+// iconFile is missing from serverFiles is rejected, not silently patched.
+func TestBuildRejectsPackWhoseIconIsNotInServerFiles(t *testing.T) {
+	msiPath, _ := fakeMSI(t)
+	packDir := writePackDir(t, `{
+		"name": "acme",
+		"displayName": "Acme Reader Update",
+		"payloadFile": "Acme.msi",
+		"installerFile": "Acme.hta",
+		"iconFile": "Acme.ico",
+		"serverFiles": ["index.html", "Acme.hta", "Acme.msi"],
+		"decoyText": {"title": "t", "heading": "h"},
+		"installerText": {"failure": "f"},
+		"lures": {"setup-completion": "a", "verify-to-continue": "b"}
+	}`, writeICO())
+
+	_, err := kit.Build(kit.Request{
+		PayloadPath:   msiPath,
+		PackDir:       packDir,
+		ServerBaseURL: "https://updates.example-host.net",
+		OutDir:        filepath.Join(t.TempDir(), "kit"),
+	})
+	if err == nil {
+		t.Fatal("Build accepted a pack whose iconFile is not listed in serverFiles")
+	}
+	if !strings.Contains(err.Error(), "serverFiles") {
+		t.Errorf("error does not clearly mention serverFiles: %v", err)
+	}
+}
+
+// AC (issue #5): four built-in packs ship — Adobe, Zoom, OneDrive, O365 —
+// and each passes validation at this boundary. Every built-in must produce a
+// complete Kit: its icon shipped under its persona-named path, listed in the
+// manifest, referenced by the Decoy page, and both lure pretext styles
+// present with the credential-prompt preparation line (user story 15).
+func TestAllBuiltInPacksProduceCompleteKits(t *testing.T) {
+	for _, name := range []string{"adobe", "zoom", "onedrive", "o365"} {
+		t.Run(name, func(t *testing.T) {
+			msiPath, _ := fakeMSI(t)
+			outDir := filepath.Join(t.TempDir(), "kit")
+
+			res, err := kit.Build(kit.Request{
+				PayloadPath:   msiPath,
+				Persona:       name,
+				ServerBaseURL: "https://updates.example-host.net",
+				OutDir:        outDir,
+			})
+			if err != nil {
+				t.Fatalf("Build(persona %q): %v", name, err)
+			}
+
+			// Every file the manifest promises must exist on disk.
+			for _, f := range res.ServerFiles {
+				if _, err := os.Stat(filepath.Join(outDir, "site", f)); err != nil {
+					t.Errorf("manifest promises site/%s but it is missing: %v", f, err)
+				}
+			}
+
+			// An icon asset must ship, be shaped like an .ico, and be
+			// referenced as the Decoy page's favicon.
+			iconFound := false
+			for _, f := range res.ServerFiles {
+				if !strings.HasSuffix(f, ".ico") {
+					continue
+				}
+				iconFound = true
+				raw, err := os.ReadFile(filepath.Join(outDir, "site", f))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(raw) < 4 || raw[0] != 0 || raw[1] != 0 || raw[2] != 1 || raw[3] != 0 {
+					t.Errorf("site/%s does not have an .ico header", f)
+				}
+			}
+			if !iconFound {
+				t.Error("manifest lists no icon among the server files")
+			}
+			pageRaw, err := os.ReadFile(filepath.Join(outDir, "site", "index.html"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(pageRaw), ".ico") {
+				t.Error("Decoy page does not reference the pack's icon")
+			}
+
+			// Both pretext styles ship; each prepares the Target for the
+			// admin-credential prompt (user story 15).
+			for _, style := range []string{"setup-completion", "verify-to-continue"} {
+				raw, err := os.ReadFile(filepath.Join(outDir, "lure-"+style+".txt"))
+				if err != nil {
+					t.Fatalf("lure %s missing: %v", style, err)
+				}
+				text := strings.ToLower(string(raw))
+				if len(strings.TrimSpace(text)) == 0 {
+					t.Errorf("lure %s is empty", style)
+				}
+				prepares := strings.Contains(text, "password") || strings.Contains(text, "permission")
+				if !prepares {
+					t.Errorf("lure %s lacks the credential-prompt preparation line", style)
+				}
+			}
+		})
 	}
 }

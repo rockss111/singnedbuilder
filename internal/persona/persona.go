@@ -5,7 +5,11 @@ package persona
 import (
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 )
 
 //go:embed packs/*
@@ -22,6 +26,13 @@ type Pack struct {
 	// InstallerFile / PayloadFile are persona-named server paths (ADR-0003).
 	PayloadFile   string `json:"payloadFile"`
 	InstallerFile string `json:"installerFile"`
+	// IconFile is the persona-named server path of the pack's icon asset;
+	// it must appear in ServerFiles so the upload list stays complete.
+	IconFile string `json:"iconFile"`
+	// IconData is the raw icon asset, loaded from the pack directory's
+	// icon.ico — never stored in pack.json. Validation rejects packs
+	// without it, so every Pack that leaves a Load is dressable end to end.
+	IconData []byte `json:"-"`
 	// ServerFiles lists the files an Operator must upload to their web host.
 	ServerFiles []string `json:"serverFiles"`
 	// DecoyText supplies the Decoy page's visible copy.
@@ -58,8 +69,37 @@ func Load(name string) (*Pack, error) {
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return nil, fmt.Errorf("persona pack %q is malformed: %w", name, err)
 	}
+	icon, err := packs.ReadFile("packs/" + name + "/icon.ico")
+	if err != nil {
+		return nil, fmt.Errorf("persona pack %q is missing its icon asset (icon.ico)", name)
+	}
+	p.IconData = icon
 	if err := p.Validate(); err != nil {
 		return nil, fmt.Errorf("persona pack %q: %w", name, err)
+	}
+	return &p, nil
+}
+
+// LoadDir loads an Operator-supplied pack directory — the override path for
+// assets (issue #5): copy a built-in pack, adjust its texts or icon.ico, and
+// point the Builder at the directory. It is validated exactly like a
+// built-in pack; malformed directories are rejected with clear errors.
+func LoadDir(dir string) (*Pack, error) {
+	raw, err := os.ReadFile(filepath.Join(dir, "pack.json"))
+	if err != nil {
+		return nil, fmt.Errorf("operator pack %s: no readable pack.json: %w", dir, err)
+	}
+	var p Pack
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return nil, fmt.Errorf("operator pack %s is malformed: %w", dir, err)
+	}
+	icon, err := os.ReadFile(filepath.Join(dir, "icon.ico"))
+	if err != nil {
+		return nil, fmt.Errorf("operator pack %q is missing its icon asset (icon.ico in the pack directory)", p.Name)
+	}
+	p.IconData = icon
+	if err := p.Validate(); err != nil {
+		return nil, fmt.Errorf("operator pack %s: %w", dir, err)
 	}
 	return &p, nil
 }
@@ -75,6 +115,7 @@ func (p *Pack) Validate() error {
 		"decoyText.title":       p.DecoyText.Title,
 		"decoyText.heading":     p.DecoyText.Heading,
 		"installerText.failure": p.InstallerText.Failure,
+		"iconFile":              p.IconFile,
 	}
 	for field, value := range required {
 		if value == "" {
@@ -85,6 +126,37 @@ func (p *Pack) Validate() error {
 		if p.Lures[style] == "" {
 			return fmt.Errorf("missing lure template for pretext style %q", style)
 		}
+	}
+	if err := p.validateIcon(); err != nil {
+		return err
+	}
+	for _, name := range p.ServerFiles {
+		if name == p.IconFile {
+			return nil
+		}
+	}
+	return fmt.Errorf("iconFile %q must be listed in serverFiles so the upload list stays complete", p.IconFile)
+}
+
+// validateIcon checks that the pack actually carries an icon asset and that
+// its bytes match the file type it will be served as.
+func (p *Pack) validateIcon() error {
+	if len(p.IconData) == 0 {
+		return errors.New("missing icon asset: the pack directory must contain icon.ico")
+	}
+	switch {
+	case strings.HasSuffix(p.IconFile, ".ico"):
+		icoMagic := []byte{0x00, 0x00, 0x01, 0x00}
+		if len(p.IconData) < len(icoMagic) || string(p.IconData[:len(icoMagic)]) != string(icoMagic) {
+			return fmt.Errorf("icon asset is not an .ico file (iconFile %q)", p.IconFile)
+		}
+	case strings.HasSuffix(p.IconFile, ".png"):
+		pngMagic := []byte{0x89, 'P', 'N', 'G'}
+		if len(p.IconData) < len(pngMagic) || string(p.IconData[:len(pngMagic)]) != string(pngMagic) {
+			return fmt.Errorf("icon asset is not a .png file (iconFile %q)", p.IconFile)
+		}
+	default:
+		return fmt.Errorf("iconFile %q must end in .ico or .png", p.IconFile)
 	}
 	return nil
 }

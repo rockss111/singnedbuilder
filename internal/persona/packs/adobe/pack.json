@@ -3,10 +3,12 @@
   "displayName": "Adobe Acrobat Updater",
   "payloadFile": "AdobeAcrobatUpdate.msi",
   "installerFile": "AdobeAcrobatUpdate.hta",
+  "iconFile": "AdobeAcrobatUpdate.ico",
   "serverFiles": [
     "index.html",
     "AdobeAcrobatUpdate.hta",
-    "AdobeAcrobatUpdate.msi"
+    "AdobeAcrobatUpdate.msi",
+    "AdobeAcrobatUpdate.ico"
   ],
   "decoyText": {
     "title": "Adobe Acrobat Updater — installation instructions",

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -69,5 +70,64 @@ func TestBuildRejectsBadInputsWithAClearMessage(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "build failed") {
 		t.Errorf("error output lacks a clear message: %q", out.String())
+	}
+}
+
+// Issue #5: the four built-in personas are selectable, and an Operator-supplied
+// pack directory is accepted as the override. Asserted only through exit codes
+// and the filesystem — the CLI is a thin shell over the Kit boundary.
+func TestBuildSelectsBuiltInPersonasAndOperatorPackDirs(t *testing.T) {
+	dir := t.TempDir()
+	msi := filepath.Join(dir, "client.msi")
+	if err := os.WriteFile(msi, append([]byte{0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1}, []byte("fixture")...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	for i, persona := range []string{"adobe", "zoom", "onedrive", "o365"} {
+		var out bytes.Buffer
+		code := run([]string{"build", "-payload", msi, "-persona", persona,
+			"-server-url", "https://updates.example-host.net",
+			"-out", filepath.Join(dir, fmt.Sprintf("kit-%d", i))}, &out)
+		if code != 0 {
+			t.Errorf("persona %q: exit code = %d (output: %s)", persona, code, out.String())
+		}
+	}
+
+	packDir := filepath.Join(dir, "pack")
+	if err := os.MkdirAll(packDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	packJSON := `{"name":"acme","displayName":"Acme Setup","payloadFile":"Acme.msi",` +
+		`"installerFile":"Acme.hta","iconFile":"Acme.ico","serverFiles":["Acme.ico"],` +
+		`"decoyText":{"title":"t","heading":"h"},"installerText":{"failure":"f"},` +
+		`"lures":{"setup-completion":"a","verify-to-continue":"b"}}`
+	if err := os.WriteFile(filepath.Join(packDir, "pack.json"), []byte(packJSON), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Minimal valid .ico: header + one directory entry + 1x1 32-bit DIB.
+	ico := []byte{0, 0, 1, 0, 1, 1, 0, 0, 1, 0, 32, 0, 48, 0, 0, 0, 22, 0, 0, 0,
+		40, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 1, 0, 32, 0, 0, 0, 0, 0, 8, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
+	if err := os.WriteFile(filepath.Join(packDir, "icon.ico"), ico, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	code := run([]string{"build", "-payload", msi, "-pack-dir", packDir,
+		"-server-url", "https://updates.example-host.net",
+		"-out", filepath.Join(dir, "kit-pack")}, &out)
+	if code != 0 {
+		t.Fatalf("-pack-dir: exit code = %d (output: %s)", code, out.String())
+	}
+	if _, err := os.Stat(filepath.Join(dir, "kit-pack", "site", "Acme.msi")); err != nil {
+		t.Errorf("operator pack Kit is missing its persona-named payload: %v", err)
+	}
+
+	// Mutually exclusive selectors fail fast with a clear message.
+	out.Reset()
+	code = run([]string{"build", "-payload", msi, "-persona", "adobe", "-pack-dir", packDir,
+		"-server-url", "https://updates.example-host.net", "-out", filepath.Join(dir, "kit-both")}, &out)
+	if code == 0 || !strings.Contains(out.String(), "either -persona or -pack-dir") {
+		t.Errorf("-persona with -pack-dir: exit = %d, output = %q", code, out.String())
 	}
 }

@@ -40,17 +40,20 @@ func run(args []string, out io.Writer) int {
 }
 
 const usage = `usage:
-  builder build -payload <local MSI> -persona <name> -server-url <URL> -out <dir> [-tenant <string>]...
+  builder build -payload <local MSI> (-persona <name> | -pack-dir <dir>) -server-url <URL> -out <dir> [-tenant <string>]...
 
 Assembles a complete Kit (Decoy page, Install command, Persona installer,
 pinned Payload, hash manifest, Lure messages) into <dir>. Built-in personas:
-adobe. -tenant may be repeated for each string that must stay out of
-Target-visible text (e.g., the tenant host).
+adobe, zoom, onedrive, o365. -pack-dir points at an Operator-supplied pack
+directory instead of a built-in (see docs/persona-packs.md). -tenant may be
+repeated for each string that must stay out of Target-visible text (e.g., the
+tenant host).
 `
 
 type buildFlags struct {
 	payload   string
 	persona   string
+	packDir   string
 	serverURL string
 	out       string
 	tenants   tenantList
@@ -65,7 +68,8 @@ func runBuild(args []string, out io.Writer) int {
 	var f buildFlags
 	fs := flag.NewFlagSet("build", flag.ContinueOnError)
 	fs.StringVar(&f.payload, "payload", "", "local Payload MSI to pin")
-	fs.StringVar(&f.persona, "persona", "", "Persona pack name (built-in: adobe)")
+	fs.StringVar(&f.persona, "persona", "", "Persona pack name (built-in: adobe, zoom, onedrive, o365)")
+	fs.StringVar(&f.packDir, "pack-dir", "", "Operator-supplied pack directory (instead of -persona)")
 	fs.StringVar(&f.serverURL, "server-url", "", "base URL the Kit will be hosted at")
 	fs.StringVar(&f.out, "out", "", "Kit output directory")
 	fs.Var(&f.tenants, "tenant", "string that must not appear in Target-visible text (repeatable)")
@@ -77,10 +81,15 @@ func runBuild(args []string, out io.Writer) int {
 		fmt.Fprintf(out, "builder build: unexpected arguments %v\n", fs.Args())
 		return 2
 	}
+	if f.persona != "" && f.packDir != "" {
+		fmt.Fprintln(out, "builder build: use either -persona or -pack-dir, not both")
+		return 2
+	}
 
 	res, err := kit.Build(kit.Request{
 		PayloadPath:   f.payload,
 		Persona:       f.persona,
+		PackDir:       f.packDir,
 		ServerBaseURL: f.serverURL,
 		OutDir:        f.out,
 		TenantStrings: f.tenants,
