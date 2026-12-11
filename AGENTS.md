@@ -16,6 +16,8 @@ CI (`.github/workflows/build.yml`) runs only on pushes to `master`, PRs, and man
 
 Issues and specs are tracked as GitHub Issues via the `gh` CLI. See `docs/agents/issue-tracker.md`.
 
+Closing tickets: when the work is committed and CI is green, resolve the issue per `docs/agents/issue-tracker.md` (comment with evidence, then close).
+
 ### Triage labels
 
 The five canonical default label strings (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
