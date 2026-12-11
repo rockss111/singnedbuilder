@@ -301,9 +301,9 @@ const (
 	swpNoZorder   = 0x0004
 	swpNoActivate = 0x0010
 
-	fileTypeUnknown   = 0x0
-	stdOutputHandle   = ^uintptr(10) // (DWORD)-11 per winbase.h, as a uintptr
-	invalidHandleVals = ^uintptr(0)  // INVALID_HANDLE_VALUE (-1)
+	// stdOutputHandle, invalidHandleVals, and fileTypeUnknown live in
+	// stdhandles.go (tag-free) so their arithmetic is pinned by tests on
+	// every host.
 
 	selfTestTimerID = 1
 	selfTestTimerMS = 300

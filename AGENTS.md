@@ -20,6 +20,8 @@ CI (`.github/workflows/build.yml`) runs only on pushes to `master`, PRs, and man
 
 The portable `builder.exe` is published by `.github/workflows/release.yml` on `v*` tags (and dry-runnable via `workflow_dispatch`). Bump the `version` constant in `cmd/builder/main.go`, then tag. See `docs/release.md`.
 
+Windows workflow steps must invoke builder.exe via `Start-Process -Wait -PassThru`: it is a windowsgui-subsystem exe, so PowerShell launches it asynchronously — `$LASTEXITCODE` stays null and output is lost.
+
 ### Issue tracker
 
 Issues and specs are tracked as GitHub Issues via the `gh` CLI. See `docs/agents/issue-tracker.md`.
