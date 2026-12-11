@@ -23,7 +23,7 @@ func TestWinStructSizes(t *testing.T) {
 	}{
 		{"WNDCLASSEXW", unsafe.Sizeof(wndclassEx{}), 80},
 		{"MSG", unsafe.Sizeof(msg{}), 48},
-		{"OPENFILENAMEW", unsafe.Sizeof(openFileName{}), 168},
+		{"OPENFILENAMEW", unsafe.Sizeof(openFileName{}), 152},
 		{"BROWSEINFOW", unsafe.Sizeof(browseInfo{}), 64},
 		{"RECT", unsafe.Sizeof(rect{}), 16},
 	} {

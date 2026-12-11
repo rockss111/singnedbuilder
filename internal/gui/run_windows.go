@@ -160,7 +160,7 @@ func bindProcs() error {
 		}
 		*b.p = p
 	}
-	// GetStockObject, the background/foreground attributes, CreateFontW and
+	// GetStockObject, the background attributes, CreateFontW and
 	// GetDeviceCaps are GDI entry points: they live in gdi32.dll, not user32.
 	gdi32, err = loadSystemDLL("gdi32.dll")
 	if err != nil {

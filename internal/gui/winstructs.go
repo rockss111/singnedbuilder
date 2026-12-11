@@ -39,10 +39,17 @@ type msg struct {
 	lPrivate uint32
 }
 
-// openFileName mirrors OPENFILENAMEW (commdlg.h). The trailing editInfo, prompt,
-// pvReserved, dwReserved and flagsEx fields are unused but must be present:
-// GetOpenFileNameW requires lStructSize == sizeof(OPENFILENAME), so dropping the
-// unused tail would shrink the struct and leave those fields at wrong offsets.
+// openFileName mirrors OPENFILENAMEW (commdlg.h) as compiled for Windows. The
+// trailing pvReserved, dwReserved and flagsEx fields are unused but must be
+// present: GetOpenFileNameW validates lStructSize against the
+// sizeof(OPENFILENAME) it was built with, and a mismatched size makes the call
+// return FALSE (CommDlgExtendedError reports CDERR_STRUCTSIZE). MS Learn's
+// syntax block additionally lists lpEditInfo/lpstrPrompt between lpTemplateName
+// and pvReserved, but commdlg.h declares those under #ifdef _MAC --
+// Macintosh-only and compiled out on Windows (Microsoft amended the docs to say
+// so in sdk-api commit 0daec12, 2022). The x64 Windows size is therefore 152
+// bytes; TestWinStructSizes pins it, so do not re-add the Mac members without
+// re-deriving against the header.
 type openFileName struct {
 	structSize    uint32
 	hwndOwner     uintptr
@@ -64,8 +71,6 @@ type openFileName struct {
 	custData      uintptr
 	hook          uintptr
 	templateName  *uint16
-	editInfo      uintptr
-	prompt        *uint8
 	pvReserved    uintptr
 	dwReserved    uint32
 	flagsEx       uint32
