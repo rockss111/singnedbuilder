@@ -20,7 +20,7 @@ CI (`.github/workflows/build.yml`) runs only on pushes to `master`, PRs, and man
 
 Issues and specs are tracked as GitHub Issues via the `gh` CLI. See `docs/agents/issue-tracker.md`.
 
-Closing tickets: when the work is committed, CI is green, and a code-review pass has run on the diff (`code-review` skill; note any trivial-diff skip in the close comment), resolve the issue per `docs/agents/issue-tracker.md` (comment with evidence, then close).
+Closing tickets: when the work is committed, CI is green, and the diff has had a two-axis code review (Standards + Spec axes; the `code-review` skill runs this where installed — skip only for docs- or comment-only diffs, noted in the close comment), resolve the issue per `docs/agents/issue-tracker.md` (comment with evidence, then close).
 
 ### Triage labels
 

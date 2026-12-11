@@ -16,8 +16,9 @@ struct or entry point, or adjudicating a disputed fact in review.
 ## Where each kind of fact lives
 
 - **Struct sizes**: `TestWinStructSizes` (`internal/gui/winstructs_test.go`)
-  pins each size; the test is the enforcement, and this document deliberately
-  never repeats the numbers.
+  pins each size; the test is the enforcement. Sizes appearing elsewhere in
+  this document (the intro, the adjudication log) are episode history, never
+  current pins.
 - **Per-field derivations and struct rulings** (e.g., why OPENFILENAMEW omits
   the Macintosh-only members): the doc comments in `internal/gui/winstructs.go`.
 - **DLL loading policy and the bound entry-point list**: the header comment and
@@ -59,11 +60,11 @@ this table is stale.
 | DLL | Exports bound here | Notes |
 | --- | --- | --- |
 | kernel32 | LoadLibraryExW, GetModuleHandleW, lstrcpynW, GlobalAlloc/Free/Lock/Unlock/Size | stdlib-known; lazy binding is safe — core exports since NT |
-| user32 | window/class/message-loop functions, clipboard (Open/Close/Empty/Set/GetClipboardData), MessageBoxW, LoadCursorW, GetSysColorBrush, GetDC/ReleaseDC, AdjustWindowRectEx | NOT stdlib-known — must be loaded explicitly |
-| gdi32 | GetStockObject, SetBkMode, SetBkColor, CreateFontW, GetDeviceCaps | GDI entry points; a standing misattribution to user32 |
-| comdlg32 | GetOpenFileNameW | validates lStructSize against its own sizeof (CDERR_STRUCTSIZE) |
+| user32 | window/class/message-loop functions, clipboard (Open/Close/Empty/Set/GetClipboardData), MessageBoxW, LoadCursorW, GetSysColorBrush, GetDC/ReleaseDC, AdjustWindowRectEx | not stdlib-known — must be loaded explicitly |
+| gdi32 | GetStockObject, SetBkMode, SetBkColor, CreateFontW, GetDeviceCaps | not stdlib-known; GDI entry points — a standing misattribution to user32 |
+| comdlg32 | GetOpenFileNameW | not stdlib-known; validates lStructSize against its own sizeof (CDERR_STRUCTSIZE) |
 | shell32 | SHBrowseForFolderW, SHGetPathFromIDListW | stdlib-known, but loaded explicitly like the others for eager binding |
-| ole32 | CoTaskMemFree | frees the PIDL that SHBrowseForFolderW allocates |
+| ole32 | CoTaskMemFree | not stdlib-known; frees the PIDL that SHBrowseForFolderW allocates |
 
 Why explicit loading matters: the stdlib's `LoadDLL` applies
 `LOAD_LIBRARY_SEARCH_SYSTEM32` only to DLLs on its known list; anything else
