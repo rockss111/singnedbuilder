@@ -1,0 +1,5 @@
+// The application manifest for builder.exe, as RT_MANIFEST resource ID 1
+// (CREATEPROCESS_MANIFEST_RESOURCE_ID) per winuser.h. Regenerate the linked
+// rsrc_windows_amd64.syso after any change here:
+//   x86_64-w64-mingw32-windres -O coff -i manifest.rc -o rsrc_windows_amd64.syso
+1 24 "builder.manifest"

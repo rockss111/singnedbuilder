@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!--
+  Application manifest for builder.exe (issue #10, ADR-0006 consequences).
+
+  Two declarations ride in this one file:
+
+  1. Microsoft.Windows.Common-Controls v6 dependency: without it Windows
+     gives the process the version-5 common controls, so every button,
+     checkbox and combo renders in the classic (non-themed) style. The
+     identity attributes below are the exact values Microsoft documents
+     for the v6 assembly; a typo silently reverts to classic visuals.
+
+  2. PerMonitorV2 DPI awareness: without it Windows bitmap-stretches the
+     window on high-DPI displays (correct size, slightly soft). With it,
+     the process is responsible for its own scaling — see the WM_DPICHANGED
+     handling and startup scaling in internal/gui/run_windows.go.
+
+  This file is compiled into rsrc_windows_amd64.syso with windres:
+
+    x86_64-w64-mingw32-windres -O coff -i manifest.rc -o rsrc_windows_amd64.syso
+
+  and the Go toolchain links any *_windows_amd64.syso in a package
+  directory automatically (GOOS=windows, GOARCH=amd64, no CGO needed).
+  TestSysoEmbedsTheCommittedManifest pins that the .syso still embeds these bytes.
+-->
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <dependency>
+    <dependentAssembly>
+      <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="*" publicKeyToken="6595b64144ccf1df" language="*"/>
+    </dependentAssembly>
+  </dependency>
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2</dpiAwareness>
+    </windowsSettings>
+  </application>
+</assembly>

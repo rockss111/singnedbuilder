@@ -48,14 +48,20 @@ boundary. All build logic stays in `internal/kit`; the GUI maps controls to a
   dialogs is first exercised on an Operator's machine. The binding facts behind
   these nets — how each size was derived, which DLL owns which export, where to
   verify — are logged in `docs/win32-interop.md`.
-- Classic (non-themed) control visuals: no v6 comctl32 manifest ships yet, so
-  controls render in the classic style. Acceptable for an internal tool;
-  packaging (issue #8) may add a manifest and the `windowsgui` subsystem so a
-  plain double-click launches the GUI instead of a console window.
-- No DPI awareness is declared either: on high-DPI displays Windows
-  bitmap-stretches the window, so it stays correctly sized but slightly soft.
-  The same manifest work in issue #8 can enable per-monitor-v2 awareness and
-  crisp rendering; until then the layout is fixed at 96-DPI coordinates.
+- Themed control visuals ship via an embedded v6 comctl32 activation context
+  (`cmd/builder/builder.manifest`, compiled into the exe as a `.syso` resource
+  on Windows/amd64; issue #10). The manifest is source text guarded by
+  `manifest_test.go`; regenerating the `.syso` after editing it is documented
+  in `docs/win32-interop.md`. The `windowsgui` subsystem choice (bare
+  double-click launches the GUI instead of a console window) remains an open
+  product decision; the manifest carries no opinion on it.
+- Per-monitor-v2 DPI awareness is declared in the same manifest, and the GUI
+  implements the layout scaling that commitment requires: control rectangles
+  and the shared font are rescaled when the window is created on a non-96-DPI
+  monitor and on `WM_DPICHANGED` (`internal/gui/dpiscale.go` holds the
+  integer math, pinned by tests on any OS; the message glue runs only on
+  Windows). Layout coordinates in `createControls` stay written at base-DPI
+  (96) units.
 - The headless entry (`builder build ...`) is unchanged and remains the only
   automated test seam for Kit assembly behavior (spec #1): tests observe the
   filesystem, never the pixels.

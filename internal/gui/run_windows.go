@@ -102,10 +102,13 @@ var (
 	procSetBkMode            *syscall.Proc
 	procSetBkColor           *syscall.Proc
 	procCreateFontW          *syscall.Proc
-	procGetDC                *syscall.Proc
-	procReleaseDC            *syscall.Proc
-	procGetDeviceCaps        *syscall.Proc
+	procDeleteObject         *syscall.Proc
 	procAdjustWindowRectEx   *syscall.Proc
+	procGetDpiForWindow      *syscall.Proc
+	procSetWindowPos         *syscall.Proc
+	procGetWindowRect        *syscall.Proc
+	procGetWindow            *syscall.Proc
+	procMapWindowPoints      *syscall.Proc
 	procOpenClipboard        *syscall.Proc
 	procCloseClipboard       *syscall.Proc
 	procEmptyClipboard       *syscall.Proc
@@ -148,9 +151,11 @@ func bindProcs() error {
 		{&procPostQuitMessage, "PostQuitMessage"},
 		{&procLoadCursorW, "LoadCursorW"},
 		{&procGetSysColorBrush, "GetSysColorBrush"},
-		{&procGetDC, "GetDC"},
-		{&procReleaseDC, "ReleaseDC"},
 		{&procAdjustWindowRectEx, "AdjustWindowRectEx"},
+		{&procSetWindowPos, "SetWindowPos"},
+		{&procGetWindowRect, "GetWindowRect"},
+		{&procGetWindow, "GetWindow"},
+		{&procMapWindowPoints, "MapWindowPoints"},
 		{&procOpenClipboard, "OpenClipboard"},
 		{&procCloseClipboard, "CloseClipboard"},
 		{&procEmptyClipboard, "EmptyClipboard"},
@@ -163,8 +168,15 @@ func bindProcs() error {
 		}
 		*b.p = p
 	}
+	// GetDpiForWindow (Win10 1607+) is bound best-effort: pre-1607 ignores the
+	// manifest's dpiAwareness and bitmap-stretches the window anyway, so a
+	// missing export degrades to that legacy behavior (base-DPI layout) instead
+	// of failing startup. WM_DPICHANGED likewise never arrives there.
+	if procGetDpiForWindow, err = user32.FindProc("GetDpiForWindow"); err != nil {
+		procGetDpiForWindow = nil
+	}
 	// GetStockObject, the background attributes, CreateFontW and
-	// GetDeviceCaps are GDI entry points: they live in gdi32.dll, not user32.
+	// DeleteObject are GDI entry points: they live in gdi32.dll, not user32.
 	gdi32, err = loadSystemDLL("gdi32.dll")
 	if err != nil {
 		return err
@@ -177,7 +189,7 @@ func bindProcs() error {
 		{&procSetBkMode, "SetBkMode"},
 		{&procSetBkColor, "SetBkColor"},
 		{&procCreateFontW, "CreateFontW"},
-		{&procGetDeviceCaps, "GetDeviceCaps"},
+		{&procDeleteObject, "DeleteObject"},
 	} {
 		p, err := gdi32.FindProc(b.name)
 		if err != nil {
@@ -248,6 +260,7 @@ const (
 	wmCommand     = 0x0111
 	wmTimer       = 0x0113
 	wmCtlColorSta = 0x0138
+	wmDpiChanged  = 0x02e0
 	wmApp         = 0x8000
 
 	wmAppBuildDone = wmApp + 1
@@ -278,7 +291,11 @@ const (
 	mbYesNo           = 0x00000004
 	idYes             = 6
 
-	logpixely = 90
+	gwChild       = 5
+	gwHwndNext    = 2
+	swpNoMove     = 0x0002
+	swpNoZorder   = 0x0004
+	swpNoActivate = 0x0010
 
 	selfTestTimerID = 1
 	selfTestTimerMS = 300
@@ -454,8 +471,10 @@ func pickFile(parent uintptr, title string) (string, bool) {
 }
 
 // pickFolder shows the folder browser and returns the chosen path. The
-// classic dialog style is used deliberately: BIF_NEWDIALOGSTYLE needs a v6
-// comctl32 manifest, which this build does not ship yet (ADR-0006).
+// classic dialog style is kept deliberately; the new-style dialog
+// (BIF_NEWDIALOGSTYLE) is available now that the v6 comctl32 manifest ships
+// (issue #10), but adopting it would change the dialog's shape (resizable,
+// with a "Create Folder" button) and belongs in its own ticket.
 func pickFolder(parent uintptr, title string) (string, bool) {
 	var bi browseInfo
 	if title != "" {
@@ -487,14 +506,12 @@ func stockObject(idx int) uintptr {
 	return h
 }
 
-func createUiFont() uintptr {
-	dc, _, _ := procGetDC.Call(0)
-	dpi, _, _ := procGetDeviceCaps.Call(dc, logpixely)
-	procReleaseDC.Call(0, dc)
-	if dpi == 0 {
-		dpi = 96
-	}
-	height := -int32((9*int(dpi) + 36) / 72) // 9pt at the device DPI; negative = character height
+// createUiFont builds the shared UI font: 9pt sized for a display at the
+// given DPI. The DPI is passed in (rather than read from the screen DC) so
+// the font always matches the DPI the layout was scaled for -- after the
+// PerMonitorV2 manifest (issue #10) those can differ per monitor.
+func createUiFont(dpi int) uintptr {
+	height := -int32((9*dpi + 36) / 72) // 9pt at the given DPI; negative = character height
 	face, _ := syscall.UTF16PtrFromString("Segoe UI")
 	h, _, _ := procCreateFontW.Call(
 		uintptr(int32(height)), 0, 0, 0,
@@ -506,6 +523,85 @@ func createUiFont() uintptr {
 		0, // pitch and family: default
 		uintptr(unsafe.Pointer(face)))
 	return h
+}
+
+// rescaleWindow resizes a top-level window from one DPI to another, keeping
+// its position: the outer width/height are scaled with the same integer math
+// as the controls inside it (rescaleExtent), so frame and contents stay
+// consistent. No-op when the DPI is unchanged.
+func rescaleWindow(hwnd uintptr, fromDpi, toDpi int) {
+	if fromDpi <= 0 || toDpi <= 0 || fromDpi == toDpi {
+		return
+	}
+	var wr rect
+	procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&wr)))
+	w := rescaleExtent(int(wr.right-wr.left), fromDpi, toDpi)
+	h := rescaleExtent(int(wr.bottom-wr.top), fromDpi, toDpi)
+	procSetWindowPos.Call(hwnd, 0, 0, 0, uintptr(w), uintptr(h),
+		swpNoMove|swpNoZorder|swpNoActivate)
+}
+
+// eachChild calls fn for every direct child of hwnd. The next sibling is
+// captured before fn runs so a fn that moves or resizes the child (SetWindowPos
+// can reorder) cannot corrupt the walk. This is deliberately brute-force --
+// every control in this window is a direct child, so no nested traversal exists.
+func eachChild(hwnd uintptr, fn func(child uintptr)) {
+	for child, _, _ := procGetWindow.Call(hwnd, gwChild); child != 0; {
+		next, _, _ := procGetWindow.Call(child, gwHwndNext)
+		fn(child)
+		child = next
+	}
+}
+
+// rescaleChildren repositions every direct child of hwnd from one DPI to
+// another. Each child's client-relative rect is scaled with rescaleExtent;
+// positions are converted into the parent's client space first because
+// GetWindowRect reports screen coordinates.
+func rescaleChildren(hwnd uintptr, fromDpi, toDpi int) {
+	if fromDpi <= 0 || toDpi <= 0 || fromDpi == toDpi {
+		return
+	}
+	eachChild(hwnd, func(child uintptr) {
+		var cr rect
+		procGetWindowRect.Call(child, uintptr(unsafe.Pointer(&cr)))
+		// Translate the child's screen-space rect into the parent's client
+		// space before scaling: two points (top-left, bottom-right) suffice.
+		pts := [2]struct{ x, y int32 }{{cr.left, cr.top}, {cr.right, cr.bottom}}
+		procMapWindowPoints.Call(0, hwnd, uintptr(unsafe.Pointer(&pts[0])), 2)
+		x := rescaleExtent(int(pts[0].x), fromDpi, toDpi)
+		y := rescaleExtent(int(pts[0].y), fromDpi, toDpi)
+		w := rescaleExtent(int(pts[1].x-pts[0].x), fromDpi, toDpi)
+		h := rescaleExtent(int(pts[1].y-pts[0].y), fromDpi, toDpi)
+		procSetWindowPos.Call(child, 0, uintptr(x), uintptr(y), uintptr(w), uintptr(h),
+			swpNoZorder|swpNoActivate)
+	})
+}
+
+// refreshUiFont swaps the shared UI font to one sized for dpi and re-applies
+// it to every direct child. The old font is deleted only after all controls
+// reference the new one, so no control is ever left painting with a freed
+// font even if CreateFontW fails (in which case a.font keeps the old handle).
+func refreshUiFont(a *app, hwnd uintptr, dpi int) {
+	newFont := createUiFont(dpi)
+	if newFont == 0 {
+		return // keep the existing font rather than risk a null WM_SETFONT
+	}
+	eachChild(hwnd, func(child uintptr) {
+		procSendMessageW.Call(child, wmSetfont, newFont, 1)
+	})
+	if a.font != 0 {
+		procDeleteObject.Call(a.font)
+	}
+	a.font = newFont
+}
+
+// applyDpi retargets the window, its controls, and the shared font from
+// fromDpi to toDpi: the one sequence every DPI change runs (startup on a
+// non-96-DPI monitor, and WM_DPICHANGED). Callers keep a.dpi in step.
+func applyDpi(hwnd uintptr, a *app, fromDpi, toDpi int) {
+	rescaleWindow(hwnd, fromDpi, toDpi)
+	rescaleChildren(hwnd, fromDpi, toDpi)
+	refreshUiFont(a, hwnd, toDpi)
 }
 
 // ---------------------------------------------------------------------------
@@ -540,6 +636,10 @@ type app struct {
 	lure2Edit    uintptr
 
 	personas []string // built-in names; the last combo entry is the custom-pack choice
+
+	// dpi is the display DPI the current layout and font are scaled for;
+	// baseDpi until WM_DPICHANGED says otherwise (issue #10).
+	dpi int
 
 	mu       sync.Mutex
 	outcome  *buildOutcome // result of the in-flight/completed build, for the UI thread
@@ -599,10 +699,12 @@ func run(selfTest bool) error {
 		return fmt.Errorf("registering the window class: %w", lastErr)
 	}
 
-	instance = &app{personas: personaChoices()}
+	instance = &app{personas: personaChoices(), dpi: baseDpi}
 	// The font must exist before CreateWindowExW: WM_CREATE fires inside that
 	// call, and createControls applies a.font to every control it creates.
-	instance.font = createUiFont()
+	// It is built at baseDpi; if the window lands on a higher-DPI monitor the
+	// scaling pass below replaces it before anything is shown.
+	instance.font = createUiFont(baseDpi)
 
 	// Desired client area; AdjustWindowRectEx converts it to an outer window
 	// size for CreateWindowExW.
@@ -619,6 +721,19 @@ func run(selfTest bool) error {
 		return fmt.Errorf("creating the window: %w", lastErr)
 	}
 	instance.hwnd = hwnd
+
+	// PerMonitorV2 (issue #10): Windows no longer bitmap-stretches this
+	// process, so a base-DPI layout on a high-DPI monitor would render small
+	// and clipped. Scale the window and every control to the monitor's actual
+	// DPI before the first ShowWindow -- nothing is visible yet, so there is
+	// no flicker. GetDpiForWindow returns 0 on failure, and is unbound on
+	// pre-1607 Windows (which bitmap-stretches regardless): both stay at 96.
+	if procGetDpiForWindow != nil {
+		if dpi, _, _ := procGetDpiForWindow.Call(hwnd); dpi != 0 && int(dpi) != instance.dpi {
+			applyDpi(hwnd, instance, baseDpi, int(dpi))
+			instance.dpi = int(dpi)
+		}
+	}
 
 	procShowWindow.Call(hwnd, swShow)
 	if selfTest {
@@ -714,6 +829,20 @@ func windowProc(hwnd uintptr, uMsg uint32, wParam, lParam uintptr) uintptr {
 		}
 		procSetBkMode.Call(hdc, bkModeTransparent)
 		return stockObject(nullBrush)
+
+	case wmDpiChanged:
+		// The window moved to a monitor with a different DPI (or its monitor's
+		// scaling changed). wParam's loword carries the new X DPI. Windows also
+		// hands over a suggested RECT in lParam, but reading it would need an
+		// unsafe uintptr-to-pointer cast vet cannot verify; rescaling from the
+		// window's known current DPI is self-consistent instead and uses the
+		// same integer math TestDPIMonitorRescaling pins.
+		newDpi := int(uint32(wParam) & 0xFFFF)
+		if newDpi > 0 && newDpi != a.dpi {
+			applyDpi(hwnd, a, a.dpi, newDpi)
+			a.dpi = newDpi
+		}
+		return 0
 
 	case wmEraseBkgnd:
 		return 1 // erase is handled by the class brush; skipping avoids flicker

@@ -60,8 +60,8 @@ this table is stale.
 | DLL | Exports bound here | Notes |
 | --- | --- | --- |
 | kernel32 | LoadLibraryExW, GetModuleHandleW, lstrcpynW, GlobalAlloc/Free/Lock/Unlock/Size | stdlib-known; lazy binding is safe — core exports since NT |
-| user32 | window/class/message-loop functions, clipboard (Open/Close/Empty/Set/GetClipboardData), MessageBoxW, LoadCursorW, GetSysColorBrush, GetDC/ReleaseDC, AdjustWindowRectEx | not stdlib-known — must be loaded explicitly |
-| gdi32 | GetStockObject, SetBkMode, SetBkColor, CreateFontW, GetDeviceCaps | not stdlib-known; GDI entry points — a standing misattribution to user32 |
+| user32 | window/class/message-loop functions, clipboard (Open/Close/Empty/Set/GetClipboardData), MessageBoxW, LoadCursorW, GetSysColorBrush, AdjustWindowRectEx, DPI/rescale (SetWindowPos, GetWindowRect, GetWindow, MapWindowPoints; GetDpiForWindow best-effort — pre-1607 keeps the legacy bitmap-stretched layout) | not stdlib-known — must be loaded explicitly |
+| gdi32 | GetStockObject, SetBkMode, SetBkColor, CreateFontW, DeleteObject | not stdlib-known; GDI entry points — a standing misattribution to user32 |
 | comdlg32 | GetOpenFileNameW | not stdlib-known; validates lStructSize against its own sizeof (CDERR_STRUCTSIZE) |
 | shell32 | SHBrowseForFolderW, SHGetPathFromIDListW | stdlib-known, but loaded explicitly like the others for eager binding |
 | ole32 | CoTaskMemFree | not stdlib-known; frees the PIDL that SHBrowseForFolderW allocates |
@@ -108,3 +108,19 @@ the table goes through it.
   hand-laid-out types against Microsoft Learn's member notes. Lesson: a size
   check cannot see absorbed fields; audit field-by-field, and pin offsets where
   padding hides drift (see "Adding a binding", step 3).
+- **2026-12-11, v6 manifest resource facts (issue #10).** RT_MANIFEST = 24 and
+  CREATEPROCESS_MANIFEST_RESOURCE_ID = 1 come from winuser.h/winresrc.h in the
+  mingw mirrors. Function existence was double-sourced (winuser.h/wingdi.h plus
+  the Win11-22000 user32/gdi32 export tables): GetDpiForWindow, SetWindowPos,
+  GetWindowRect, GetWindow, MapWindowPoints, DeleteObject. Constant *values*
+  (WM_DPICHANGED = 0x02e0, SWP_* flags, GW_CHILD/GW_HWNDNEXT) have a single
+  true source — the header — so they are additionally cross-checked against
+  MS Learn's constant pages; an export table proves existence, never a value. The manifest itself is XML source (`cmd/builder/
+  builder.manifest`) compiled by `x86_64-w64-mingw32-windres -O coff` into the
+  committed `cmd/builder/rsrc_windows_amd64.syso`; Go links a `.syso` matching
+  GOOS/GOARCH automatically, no cgo needed. Regenerate after editing the
+  manifest with:
+  `x86_64-w64-mingw32-windres -O coff cmd/builder/manifest.rc -o cmd/builder/rsrc_windows_amd64.syso`.
+  `TestSysoEmbedsTheCommittedManifest` fails when the `.syso` goes stale, so
+  drift is caught in ordinary test runs; the XML constants themselves are
+  pinned by `cmd/builder/manifest_test.go`.
