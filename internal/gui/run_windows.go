@@ -11,9 +11,10 @@
 // observe that seam, never these pixels.
 //
 // System DLLs are loaded with LoadLibraryExW(LOAD_LIBRARY_SEARCH_SYSTEM32)
-// so a planted copy next to the portable exe cannot be substituted (the
-// stdlib's own LoadDLL does this for DLLs Go already knows; user32, comdlg32,
-// shell32 and ole32 are not among them, hence the explicit loader below).
+// so a planted copy next to the portable exe cannot be substituted. The
+// stdlib's LoadDLL applies that safe search only to the DLLs Go itself
+// imports (kernel32, shell32, advapi32, ...); user32, gdi32, comdlg32 and
+// ole32 are not among them, so loadSystemDLL loads those explicitly.
 package gui
 
 import (
@@ -45,6 +46,16 @@ var (
 	// unsafe.Pointer (which vet cannot prove safe). Locked handles stay
 	// uintptr syscall arguments; only Go-allocated buffers become pointers.
 	procLstrcpynW = kernel32.NewProc("lstrcpynW")
+	// Global memory management lives in kernel32, not user32, even though the
+	// clipboard is a user32 facility that uses it. These are core kernel32
+	// exports present on every Windows since NT, so lazy resolution is safe
+	// here -- unlike the DLLs loaded explicitly in bindProcs, whose entry
+	// points are bound eagerly to fail fast with a clear error.
+	procGlobalAlloc  = kernel32.NewProc("GlobalAlloc")
+	procGlobalFree   = kernel32.NewProc("GlobalFree")
+	procGlobalLock   = kernel32.NewProc("GlobalLock")
+	procGlobalUnlock = kernel32.NewProc("GlobalUnlock")
+	procGlobalSize   = kernel32.NewProc("GlobalSize")
 )
 
 func loadSystemDLL(name string) (*syscall.DLL, error) {
@@ -59,10 +70,10 @@ func loadSystemDLL(name string) (*syscall.DLL, error) {
 	return &syscall.DLL{Name: name, Handle: syscall.Handle(h)}, nil
 }
 
-// user32/comdlg32/shell32/ole32 procedures, bound eagerly at startup so a
+// user32/gdi32/comdlg32/shell32/ole32 procedures, bound eagerly at startup so a
 // missing entry point fails with a clear error instead of panicking on first use.
 var (
-	user32, comdlg32, shell32, ole32 *syscall.DLL
+	user32, gdi32, comdlg32, shell32, ole32 *syscall.DLL
 
 	procCreateWindowExW      *syscall.Proc
 	procDefWindowProcW       *syscall.Proc
@@ -97,11 +108,6 @@ var (
 	procEmptyClipboard       *syscall.Proc
 	procSetClipboardData     *syscall.Proc
 	procGetClipboardData     *syscall.Proc
-	procGlobalAlloc          *syscall.Proc
-	procGlobalFree           *syscall.Proc
-	procGlobalLock           *syscall.Proc
-	procGlobalUnlock         *syscall.Proc
-	procGlobalSize           *syscall.Proc
 
 	procGetOpenFileNameW     *syscall.Proc
 	procSHBrowseForFolderW   *syscall.Proc
@@ -139,28 +145,40 @@ func bindProcs() error {
 		{&procPostQuitMessage, "PostQuitMessage"},
 		{&procLoadCursorW, "LoadCursorW"},
 		{&procGetSysColorBrush, "GetSysColorBrush"},
-		{&procGetStockObject, "GetStockObject"},
-		{&procSetBkMode, "SetBkMode"},
-		{&procSetBkColor, "SetBkColor"},
-		{&procCreateFontW, "CreateFontW"},
 		{&procGetDC, "GetDC"},
 		{&procReleaseDC, "ReleaseDC"},
-		{&procGetDeviceCaps, "GetDeviceCaps"},
 		{&procAdjustWindowRectEx, "AdjustWindowRectEx"},
 		{&procOpenClipboard, "OpenClipboard"},
 		{&procCloseClipboard, "CloseClipboard"},
 		{&procEmptyClipboard, "EmptyClipboard"},
 		{&procSetClipboardData, "SetClipboardData"},
 		{&procGetClipboardData, "GetClipboardData"},
-		{&procGlobalAlloc, "GlobalAlloc"},
-		{&procGlobalFree, "GlobalFree"},
-		{&procGlobalLock, "GlobalLock"},
-		{&procGlobalUnlock, "GlobalUnlock"},
-		{&procGlobalSize, "GlobalSize"},
 	} {
 		p, err := user32.FindProc(b.name)
 		if err != nil {
 			return fmt.Errorf("user32.%s: %w", b.name, err)
+		}
+		*b.p = p
+	}
+	// GetStockObject, the background/foreground attributes, CreateFontW and
+	// GetDeviceCaps are GDI entry points: they live in gdi32.dll, not user32.
+	gdi32, err = loadSystemDLL("gdi32.dll")
+	if err != nil {
+		return err
+	}
+	for _, b := range []struct {
+		p    **syscall.Proc
+		name string
+	}{
+		{&procGetStockObject, "GetStockObject"},
+		{&procSetBkMode, "SetBkMode"},
+		{&procSetBkColor, "SetBkColor"},
+		{&procCreateFontW, "CreateFontW"},
+		{&procGetDeviceCaps, "GetDeviceCaps"},
+	} {
+		p, err := gdi32.FindProc(b.name)
+		if err != nil {
+			return fmt.Errorf("gdi32.%s: %w", b.name, err)
 		}
 		*b.p = p
 	}
@@ -196,31 +214,43 @@ func bindProcs() error {
 // mirror the C headers so Go's alignment reproduces the MSVC layout)
 // ---------------------------------------------------------------------------
 
-// wndclass mirrors WNDCLASSW (winuser.h).
-type wndclass struct {
+// wndclassEx mirrors WNDCLASSEXW (winuser.h), the structure RegisterClassExW
+// takes. cbSize must come first and hold sizeof(WNDCLASSEX); hIconSm comes
+// last. Handing RegisterClassExW the older WNDCLASSW shape (no cbSize/hIconSm,
+// and 16-bit cbClsExtra/cbWndExtra) would make Windows read `style` as
+// `cbSize` and misregister or reject the class.
+type wndclassEx struct {
+	cbSize     uint32
 	style      uint32
 	wndproc    uintptr
-	clsExtra   uint16
-	wndExtra   uint16
+	clsExtra   int32
+	wndExtra   int32
 	instance   uintptr
 	icon       uintptr
 	cursor     uintptr
 	background uintptr
 	menuName   *uint16
 	className  *uint16
+	iconSm     uintptr
 }
 
-// msg mirrors MSG (winuser.h): HWND, UINT, WPARAM, LPARAM, DWORD time, POINT.
+// msg mirrors MSG (winuser.h). lPrivate is filled by GetMessageW and never read
+// here; it is listed so the struct matches the C layout exactly instead of
+// leaning on trailing padding for the bytes GetMessageW writes.
 type msg struct {
-	hwnd    uintptr
-	message uint32
-	wParam  uintptr
-	lParam  uintptr
-	time    uint32
-	x, y    int32
+	hwnd     uintptr
+	message  uint32
+	wParam   uintptr
+	lParam   uintptr
+	time     uint32
+	x, y     int32
+	lPrivate uint32
 }
 
-// openFileName mirrors OPENFILENAMEW (commdlg.h).
+// openFileName mirrors OPENFILENAMEW (commdlg.h). The trailing editInfo, prompt,
+// pvReserved, dwReserved and flagsEx fields are unused but must be present:
+// GetOpenFileNameW requires lStructSize == sizeof(OPENFILENAME), so dropping the
+// unused tail would shrink the struct and leave those fields at wrong offsets.
 type openFileName struct {
 	structSize    uint32
 	hwndOwner     uintptr
@@ -242,6 +272,8 @@ type openFileName struct {
 	custData      uintptr
 	hook          uintptr
 	templateName  *uint16
+	editInfo      uintptr
+	prompt        *uint8
 	pvReserved    uintptr
 	dwReserved    uint32
 	flagsEx       uint32
@@ -450,6 +482,9 @@ func copyToClipboard(text string) error {
 	procGlobalUnlock.Call(mem)
 	h, _, _ := procSetClipboardData.Call(cfUnicodeText, mem)
 	if h == 0 {
+		// SetClipboardData did not take ownership, so the allocation is still
+		// ours to release.
+		procGlobalFree.Call(mem)
 		return errors.New("setting clipboard data failed")
 	}
 	return nil // the system owns mem now; do not free it
@@ -634,7 +669,7 @@ func run(selfTest bool) error {
 
 	classPtr, _ := syscall.UTF16PtrFromString("BuilderMainWindow")
 	cursor, _, _ := procLoadCursorW.Call(0, idcArrow)
-	wc := wndclass{
+	wc := wndclassEx{
 		style:      csHredraw | csVredraw,
 		wndproc:    syscall.NewCallback(windowProc),
 		instance:   hInst,
@@ -642,6 +677,7 @@ func run(selfTest bool) error {
 		background: sysColorBrush(colorBtnFace),
 		className:  classPtr,
 	}
+	wc.cbSize = uint32(unsafe.Sizeof(wc))
 	atom, _, lastErr := procRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc)))
 	if atom == 0 {
 		return fmt.Errorf("registering the window class: %w", lastErr)
