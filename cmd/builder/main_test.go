@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -194,6 +195,40 @@ func extractHash(t *testing.T, s string) string {
 	}
 	t.Fatalf("no SHA-256 hex in output %q", s)
 	return ""
+}
+
+// Issue #7: the GUI is reachable as a subcommand. Only flag parsing and the
+// usage text are asserted here — on Windows, gui.Run blocks in the message
+// loop, so tests never call it directly. The window itself is exercised by
+// `builder gui -selftest` in CI.
+func TestGuiSubcommandRejectsUnknownFlags(t *testing.T) {
+	var out bytes.Buffer
+	if code := run([]string{"gui", "-nope"}, &out); code != 2 {
+		t.Errorf("exit code = %d, want 2 (output: %q)", code, out.String())
+	}
+	if !strings.Contains(out.String(), "unknown flag") {
+		t.Errorf("error output lacks a clear message: %q", out.String())
+	}
+}
+
+func TestUsageMentionsTheGui(t *testing.T) {
+	if u := usageText(); !strings.Contains(u, "builder gui") {
+		t.Errorf("usage text does not mention the gui operation:\n%s", u)
+	}
+}
+
+// On platforms without the native window, `builder gui` must point the
+// Operator at the headless entry rather than failing silently.
+func TestGuiOnNonWindowsPointsAtTheHeadlessEntry(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the native window only exists on Windows")
+	}
+	var out bytes.Buffer
+	if code := run([]string{"gui"}, &out); code == 0 {
+		t.Errorf("expected nonzero exit on %s (output: %q)", runtime.GOOS, out.String())
+	} else if !strings.Contains(out.String(), "builder build") {
+		t.Errorf("output does not point at the headless entry: %q", out.String())
+	}
 }
 
 func TestBuildRejectsIncompleteURLInputs(t *testing.T) {

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rockss111/singnedbuilder/internal/gui"
 	"github.com/rockss111/singnedbuilder/internal/kit"
 	"github.com/rockss111/singnedbuilder/internal/persona"
 )
@@ -35,6 +36,8 @@ func run(args []string, out io.Writer) int {
 	switch args[0] {
 	case "build":
 		return runBuild(args[1:], out)
+	case "gui":
+		return cmdGUI(args[1:], out)
 	default:
 		fmt.Fprintf(out, "builder %s: unknown operation %q\n", version, args[0])
 		fmt.Fprint(out, usageText())
@@ -46,6 +49,7 @@ func run(args []string, out io.Writer) int {
 // built-in list can never drift from the embedded pack directory.
 func usageText() string {
 	return fmt.Sprintf(`usage:
+  builder gui [-selftest]   open the Builder window (Windows; ADR-0006)
   builder build -payload <local MSI> (-persona <name> | -pack-dir <dir>) -server-url <URL> -out <dir> [-tenant <string>]...
   builder build -payload-url <URL> -store <dir> (-persona <name> | -pack-dir <dir>) -server-url <URL> -out <dir> [-republish]
 
@@ -63,6 +67,36 @@ configuration change — never run it automatically.
 built-in (see docs/persona-packs.md). -tenant may be repeated for each
 string that must stay out of Target-visible text (e.g., the tenant host).
 `, strings.Join(persona.BuiltIns(), ", "))
+}
+
+// cmdGUI launches the Builder GUI (issue #7, ADR-0006). The window is a thin
+// shell over the Kit assembly boundary; on platforms without the native
+// window, gui.Run points the Operator at the headless entry. -selftest is
+// CI's smoke run: it exercises the GUI stack and exits without pixel checks.
+func cmdGUI(args []string, out io.Writer) int {
+	selfTest := false
+	for _, a := range args {
+		switch a {
+		case "-selftest":
+			selfTest = true
+		default:
+			fmt.Fprintf(out, "gui: unknown flag %q\n", a)
+			return 2
+		}
+	}
+	if selfTest {
+		if err := gui.SelfTest(); err != nil {
+			fmt.Fprintf(out, "builder: GUI self-test failed: %v\n", err)
+			return 1
+		}
+		fmt.Fprintln(out, "builder: GUI self-test passed")
+		return 0
+	}
+	if err := gui.Run(); err != nil {
+		fmt.Fprintf(out, "builder: %v\n", err)
+		return 1
+	}
+	return 0
 }
 
 type buildFlags struct {

@@ -19,6 +19,10 @@ jobs:
       - name: Check formatting
         run: test -z "$(gofmt -l .)" || { echo "unformatted files:"; gofmt -l .; exit 1; }
       - run: go vet ./...
+      # ADR-0006 safety net part 1: the Win32 GUI glue only compiles on
+      # Windows, so cross-vet it here — every push type-checks both hosts.
+      - name: Vet for Windows (GUI glue)
+        run: GOOS=windows go vet ./...
       - run: go test ./...
 
   # Pure helpers of the harness battery are unit-tested here (cross-platform).
@@ -69,6 +73,15 @@ jobs:
           # matching line among non-matching ones would false-alarm.
           $text = $out -join "`n"
           if ($text -notmatch 'builder') { throw "unexpected output: $text" }
+      # ADR-0006 safety net part 2: create the GUI window, pump messages,
+      # exit. This is the closest CI gets to exercising the Win32 glue;
+      # pixel behavior stays unasserted by design (tests never touch pixels).
+      - name: GUI self-test (builder.exe gui -selftest)
+        shell: pwsh
+        timeout-minutes: 5 # a hung message loop must fail CI, not stall the runner
+        run: |
+          .\builder.exe gui -selftest
+          if ($LASTEXITCODE -ne 0) { throw "GUI self-test failed with exit $($LASTEXITCODE)" }
       # The battery runs on Windows PowerShell 5.1, whose loader reads
       # UTF-8-without-BOM scripts as ANSI and whose grammar rejects PS7-only
       # syntax; parse every harness script under it here so those bugs fail CI
