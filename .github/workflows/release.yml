@@ -1,0 +1,102 @@
+name: release
+
+# Issue #8: the release pipeline that produces and publishes the single-file
+# portable builder.exe (ADR-0004). Two triggers:
+#   - push of a `v*` tag  -> build, smoke-run, then publish a GitHub Release.
+#   - workflow_dispatch   -> the same build + smoke-run + artifact upload, but
+#     no public Release (a dry run for validating the pipeline itself).
+# The smoke-run below is the issue #8 AC2 bar: the exact artifact that gets
+# published is executed on a clean Windows runner before it can be released.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write # `gh release create` needs this with the default GITHUB_TOKEN
+
+jobs:
+  release:
+    name: Build, smoke-run, publish (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27"
+          cache: false # enable caching once a go.sum exists; it warns otherwise
+
+      # ADR-0005: CGO off keeps the exe a single static file with no runtime
+      # dependencies (verified: the PE imports only kernel32.dll).
+      - name: Build builder.exe (single file, CGO off)
+        run: go build -o builder.exe ./cmd/builder
+        env:
+          CGO_ENABLED: "0"
+
+      # AC2: smoke-run the published artifact on a Windows runner. Loose match
+      # on purpose — this proves the exe runs, not the exact output format (the
+      # unit test pins the format).
+      - name: Smoke-run builder.exe
+        shell: pwsh
+        run: |
+          $out = .\builder.exe
+          Write-Host $out
+          if ($LASTEXITCODE -ne 0) { throw "builder.exe exited $($LASTEXITCODE)" }
+          # Join first: on multi-line output, -match filters per line, so a
+          # matching line among non-matching ones would false-alarm.
+          $text = $out -join "`n"
+          if ($text -notmatch 'builder') { throw "unexpected output: $text" }
+
+      # ADR-0006 safety net (mirrors build.yml): create the GUI window, pump
+      # messages, exit. The published artifact gets the same scrutiny as a
+      # per-push build; pixel behavior stays unasserted by design.
+      - name: GUI self-test (builder.exe gui -selftest)
+        shell: pwsh
+        timeout-minutes: 5 # a hung message loop must fail, not stall the runner
+        run: |
+          .\builder.exe gui -selftest
+          if ($LASTEXITCODE -ne 0) { throw "GUI self-test failed with exit $($LASTEXITCODE)" }
+
+      - name: Compute SHA-256 checksum
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash builder.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  builder.exe" | Set-Content -Encoding ascii builder.exe.sha256
+          Write-Host "builder.exe SHA-256: $hash"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: builder-windows-amd64
+          path: |
+            builder.exe
+            builder.exe.sha256
+
+      # Publish only on a tag push; workflow_dispatch stops after the upload.
+      # The notes document the expected first-run SmartScreen warning so it is
+      # never hidden (ADR-0004, issue #8).
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $hash = (Get-FileHash builder.exe -Algorithm SHA256).Hash.ToLower()
+          $notes = @(
+            "Builder $tag - single-file portable Windows executable.",
+            '',
+            'Unsigned, no install, and no prerequisites (no .NET, no VC++ runtime);',
+            'works offline for local-input builds. See docs/release.md and ADR-0004.',
+            '',
+            'FIRST RUN - EXPECTED SMARTSCREEN WARNING:',
+            'Because the Builder is unsigned, Windows may show "Windows protected',
+            'your PC" (SmartScreen) on first run. This is expected, not a broken',
+            'tool: click "More info", then "Run anyway". Once per machine only.',
+            '',
+            'SHA-256 of builder.exe:',
+            "  $hash",
+            '(verify with: Get-FileHash builder.exe -Algorithm SHA256)'
+          )
+          $notes -join "`n" | Set-Content -Encoding utf8 release-notes.md
+          gh release create $tag builder.exe builder.exe.sha256 --title "Builder $tag" --notes-file release-notes.md

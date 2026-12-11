@@ -16,6 +16,10 @@ Sandbox note: connections to fixed low-numbered ports can hang ~30s instead of r
 
 CI (`.github/workflows/build.yml`) runs only on pushes to `master`, PRs, and manual dispatch — a branch push shows no run. To test a branch: `gh workflow run build.yml --ref <branch>`.
 
+### Release
+
+The portable `builder.exe` is published by `.github/workflows/release.yml` on `v*` tags (and dry-runnable via `workflow_dispatch`). Bump the `version` constant in `cmd/builder/main.go`, then tag. See `docs/release.md`.
+
 ### Issue tracker
 
 Issues and specs are tracked as GitHub Issues via the `gh` CLI. See `docs/agents/issue-tracker.md`.
