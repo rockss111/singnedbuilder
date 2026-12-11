@@ -20,6 +20,11 @@ Issues and specs are tracked as GitHub Issues via the `gh` CLI. See `docs/agents
 
 The five canonical default label strings (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
 
+### Windows guest VMs
+
+To reproduce the guests the harness evidence was measured on (no sudo, no KVM),
+follow `docs/vm-runbook.md`.
+
 ### Domain docs
 
 Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.

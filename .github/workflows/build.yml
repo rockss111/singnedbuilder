@@ -28,9 +28,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Harness scripts are ASCII-only
+        run: |
+          # Windows PowerShell 5.1 (the default shell on target VMs) reads
+          # UTF-8-without-BOM scripts as ANSI, so a non-ASCII byte can decode
+          # into a quote character and break string literals. Battery scripts
+          # stay pure ASCII; this check is what keeps them that way.
+          if grep -nP '[^\x00-\x7F]' harness/battery/*.ps1; then
+            echo "non-ASCII bytes above; replace with ASCII equivalents"
+            exit 1
+          fi
       - name: Run Pester tests
         shell: pwsh
-        run: Invoke-Pester harness/battery/motw-lib.Tests.ps1 -Output Detailed
+        run: Invoke-Pester harness/battery -Output Detailed
 
   # Issue #2 acceptance bar: the repo produces a minimal Windows exe and it
   # is smoke-run on a clean Windows runner — no operator hardware involved.
@@ -56,6 +66,24 @@ jobs:
           Write-Host $out
           if ($LASTEXITCODE -ne 0) { throw "builder.exe exited $($LASTEXITCODE)" }
           if ($out -notmatch 'builder') { throw "unexpected output: $out" }
+      # The battery runs on Windows PowerShell 5.1, whose loader reads
+      # UTF-8-without-BOM scripts as ANSI and whose grammar rejects PS7-only
+      # syntax; parse every harness script under it here so those bugs fail CI
+      # instead of the operator's VM.
+      - name: Parse-check harness scripts (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          $bad = 0
+          Get-ChildItem harness/battery/*.ps1 | ForEach-Object {
+            $tokens = $null; $parseErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$parseErrors) | Out-Null
+            if ($parseErrors) {
+              $bad = 1
+              Write-Host "PARSE ERRORS in $($_.Name):"
+              $parseErrors | ForEach-Object { Write-Host ("  " + $_.Message) }
+            }
+          }
+          if ($bad) { throw "harness scripts do not parse under Windows PowerShell 5.1" }
       - name: Upload builder.exe artifact
         uses: actions/upload-artifact@v7
         with:

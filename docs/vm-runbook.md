@@ -1,0 +1,98 @@
+# Windows guest runbook (harness evidence VMs)
+
+How to reproduce a clean Windows guest for the battery, on a Linux host with no
+sudo and no KVM. Everything here was established empirically during the #3
+evidence run; each recipe names the channel that proved it. Use this instead of
+rediscovering the dead ends at the bottom.
+
+Provenance rule: install from official Microsoft ISOs only. Prebuilt community
+images are a dead end on this host (the old modern.ie CDN is gone; archive.org
+copies crawl at ~300 KB/s).
+
+## Host prerequisites (user-local, no sudo)
+
+- QEMU with VNC and PNG screendump support. Debian's package may lack VNC in a
+  usable build; a user-local source build (`--enable-vnc --enable-png`, deps
+  extracted from debs into a prefix tree) works. Set `PATH`/`LD_LIBRARY_PATH`
+  to the build and its prefix on every invocation.
+- `genisoimage` (for the answer-file ISO), `vncdotool` and `pywinrm` via
+  `pip install --user --break-system-packages`, Python for HMP/QMP sockets.
+- No KVM group membership and no passwordless sudo: software emulation (TCG)
+  only, roughly 10-20x slower than hardware virtualization. Budget hours, not
+  minutes, and use multiple vCPUs once an install has completed.
+
+## Unattended install recipe
+
+1. Answer file essentials (`autounattend.xml`):
+   - `windowsPE`: locale block; `Microsoft-Windows-Setup` with a `UserData`
+     ProductKey (Win10 Pro KMS client key
+     `W269N-WFGWX-YVC9B-4J6C9-T83GX`) and `WillShowUI=Never`, edition
+     `Windows 10 Pro`, plus `AcceptEula`.
+   - **No `DiskConfiguration` and no `InstallTo`.** Setup's own partitioning of
+     a blank disk succeeds; hand-rolled layouts fail with `0x80042565` /
+     "could not prepare the partition". This was THE fix that started installs.
+   - `specialize`: BypassTPM/SecureBoot/RAM checks.
+   - `oobeSystem`: create the operator account; FirstLogonCommands enable WinRM.
+2. Deliver the answer file as a **second CD-ROM** (`genisoimage -J`). Setup
+   scans it as removable media at boot. A FAT floppy image is NOT reliable:
+   hand-made FAT12 reads as "unrecognized file system" in WinPE, and WinPE here
+   has no IP stack, so network delivery into the PE phase is impossible too.
+3. Boot with legacy BIOS (`-bios /usr/share/seabios/bios.bin -boot order=cd`).
+   The UEFI path on this host is a dead end (see below).
+4. Expect no language dialog and an install-page with Unallocated Space. Under
+   TCG with 1 vCPU the copy phase takes hours; after the first reboot, restart
+   the guest with more vCPUs (e.g. 4) or the post-install phase stalls at a
+   saturation plateau (guest pinned at ~110% of one core).
+5. Escape OOBE structurally with **Audit Mode** (`Ctrl+Shift+F3` at the first
+   setup screen): you land on the desktop with the built-in Administrator, no
+   OOBE UI to fight. Mouse clicks are unreliable during OOBE; keyboard focus-ring
+   navigation is the reliable input there, and plain mouse works everywhere else.
+
+## Guest-side automation setup
+
+- Enable + password the built-in Administrator for WinRM automation, and keep a
+  separate non-built-in operator account for console observation (the harness
+  model is "operator observes on the console").
+- WinRM over HTTP: `winrm quickconfig -q`, then allow Basic auth and
+  unencrypted traffic on the listener, restart WinRM. Forward the guest's 5985
+  to a host port; drive it from the host with `pywinrm`
+  (`transport='basic'`). A bare TCP connect to SLIRP's forward succeeds long
+  before WinRM is ready — confirm with an HTTP request, not `/dev/tcp`.
+- Measured token asymmetry: the automation account's WinRM session runs at
+  **High** Mandatory Level while its interactive console session runs at
+  **Medium**. Never assume one channel's elevation behavior for the other.
+- For file transfer into the guest, serve the repo from the host over HTTP
+  (SLIRP gateway = `10.0.2.2`) and pull with `Invoke-WebRequest` inside WinRM
+  sessions; verify sizes against the host afterwards.
+
+## Observation protocol (keeps vision reads cheap and honest)
+
+- **Look before declaring a hang.** A black screen plus static blockstats is not
+  necessarily a livelock: Setup sits at interactive dialogs under TCG. Screenshot
+  first; this misdiagnosis cost hours.
+- Capture screenshots via the monitor socket (HMP `screendump`) — no VNC client
+  needed for observation.
+- Frame-diff first: hash two consecutive captures; read frames with vision only
+  when something changed or a gate is expected.
+- Zoom into dialog text regions before reading them: verbatim gate wording
+  (SmartScreen body, UAC banner) needs the crop to be legible and quotable.
+- Progress without vision: QMP `query-blockstats` deltas prove real work even
+  when the screen is dark.
+
+## Dead ends (do not repeat)
+
+- EDK II / OVMF shell volume access: every FS0:/FS1: and raw device path syntax
+  fails to open a volume under TCG here; `bcfg boot dump` works, so NVRAM is
+  fine and the problem is volume access. Do not retry UEFI-shell tricks.
+- Hand-made FAT12 floppy for autounattend (WinPE misreads it).
+- Network delivery into WinPE (no IP stack, no certutil/powershell on PATH).
+- `DiskConfiguration`/`InstallTo` in the answer file for BIOS installs.
+- Prebuilt VM images from dead CDNs or slow archive.org mirrors.
+
+## vncdotool input quirks (US layout)
+
+- No `mouseRelease`; use `mouseDown`/`mouseUp`. No `typeString`.
+- `keyPress` takes one character: multi-char strings raise `TypeError`. Press
+  shift explicitly (`keyDown('shift')` + `keyPress(ch)` + `keyUp('shift')`) only
+  for characters that truly need it; `.`, `/`, `\` do not. Keep >=100 ms sleeps
+  between keys under TCG.

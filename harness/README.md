@@ -12,6 +12,11 @@ controls); the warning-gate observations are human-recorded, because "a dialog
 appeared" is the signal and only eyes on the real desktop can report it. Gate
 behavior is never mocked (spec #1, Testing Decisions).
 
+To reproduce such a guest from scratch on a Linux host with no sudo and no KVM,
+follow [`docs/vm-runbook.md`](../docs/vm-runbook.md); its observation protocol is
+how a non-human operator (or a vision-reading agent) records gates without
+fighting the VM.
+
 ## What's in here
 
 | Path | What it is |
@@ -62,6 +67,10 @@ Do these **in order**, on the clean VM, recording everything into one file per
      Expect **no** warning.
    - Record both: `.\battery\Invoke-SanityControls.ps1 -HelloWorldWarned:<bool> -ReputableFileClean:<bool>`.
      A `FAIL` here ends the run — fix the VM and start over.
+   - When invoking from a script, a remote shell, or WinRM, `-File` hands every
+     argument over as a string and the `[bool]` parameters reject it. Use the
+     verified form instead:
+     `powershell.exe -NoProfile -Command "& '.\battery\Invoke-SanityControls.ps1' -HelloWorldWarned $true -ReputableFileClean $true"`.
 3. **Fetcher MOTW measurement — run it under BOTH PowerShell versions.**
    MOTW behavior differs by host: Windows PowerShell 5.1 (`powershell.exe`) and
    PowerShell 7 (`pwsh.exe`) can mark the same URL differently, so each is a
@@ -104,8 +113,11 @@ GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o ../controls
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o ../candidates/stub-installer.exe ./stub
 ```
 
-Run the pure-helper unit tests anywhere pwsh + Pester are available:
+Run the unit tests anywhere pwsh + Pester are available:
 
 ```sh
-pwsh -NoProfile -Command "Invoke-Pester harness/battery/motw-lib.Tests.ps1"
+pwsh -NoProfile -Command "Invoke-Pester harness/battery"
 ```
+
+That runs both `motw-lib.Tests.ps1` (pure helpers) and `evidence.Tests.ps1`
+(lints every committed evidence run against `evidence/FORMAT.md`).
