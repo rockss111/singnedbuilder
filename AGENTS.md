@@ -12,6 +12,8 @@ Review judgement rules: `CODING_STANDARDS.md`.
 
 No sudo needed for the toolchain: if `go` is missing, install it user-local (e.g., tarball into `~/.local`). The Windows exe cross-compiles from Linux (`GOOS=windows CGO_ENABLED=0 go build`).
 
+Sandbox note: connections to fixed low-numbered ports can hang ~30s instead of refusing. For "connection refused" fixtures, close an ephemeral listener (`net.Listen("tcp", "127.0.0.1:0")` then `Close`) and use its address.
+
 CI (`.github/workflows/build.yml`) runs only on pushes to `master`, PRs, and manual dispatch — a branch push shows no run. To test a branch: `gh workflow run build.yml --ref <branch>`.
 
 ### Issue tracker
