@@ -59,6 +59,10 @@ var (
 	procGlobalLock   = kernel32.NewProc("GlobalLock")
 	procGlobalUnlock = kernel32.NewProc("GlobalUnlock")
 	procGlobalSize   = kernel32.NewProc("GlobalSize")
+	// GetStdHandle/GetFileType back DetachedLaunch (issue #11): they answer
+	// "was this exe double-clicked, with no console to print usage to?".
+	procGetStdHandle = kernel32.NewProc("GetStdHandle")
+	procGetFileType  = kernel32.NewProc("GetFileType")
 )
 
 func loadSystemDLL(name string) (*syscall.DLL, error) {
@@ -296,6 +300,10 @@ const (
 	swpNoMove     = 0x0002
 	swpNoZorder   = 0x0004
 	swpNoActivate = 0x0010
+
+	fileTypeUnknown   = 0x0
+	stdOutputHandle   = ^uintptr(10) // (DWORD)-11 per winbase.h, as a uintptr
+	invalidHandleVals = ^uintptr(0)  // INVALID_HANDLE_VALUE (-1)
 
 	selfTestTimerID = 1
 	selfTestTimerMS = 300
@@ -657,6 +665,27 @@ var instance *app
 
 // Run launches the Builder GUI and blocks until the Operator closes it.
 func Run() error { return run(false) }
+
+// DetachedLaunch reports whether the process has no usable stdout: true when
+// builder.exe was double-clicked (issue #11's GUI-first decision). Under the
+// windowsgui subsystem an Explorer launch inherits no console, so
+// GetStdHandle(STD_OUTPUT_HANDLE) returns NULL (0) or INVALID_HANDLE_VALUE
+// (-1 as uintptr); a terminal run or a pipe (the CI smoke-run) yields a real
+// handle and stays on the CLI path. GetFileType then rules out a handle that
+// exists but is not connected anywhere.
+//
+// Binding facts: GetStdHandle/GetFileType live in kernel32 (winbase.h; the
+// Win11-22000 export table), so they join the stdlib-known lazy-bound set
+// like GlobalAlloc -- kernel32 is always loaded in-process. STD_OUTPUT_HANDLE
+// is ((DWORD)-11) per winbase.h; FILE_TYPE_UNKNOWN is 0.
+func DetachedLaunch() bool {
+	h, _, _ := procGetStdHandle.Call(stdOutputHandle)
+	if h == 0 || h == invalidHandleVals {
+		return true
+	}
+	t, _, _ := procGetFileType.Call(h)
+	return t == fileTypeUnknown
+}
 
 // SelfTest initializes the GUI the way CI smoke-runs do: it verifies the
 // clipboard path, registers the window class, creates the window with all its

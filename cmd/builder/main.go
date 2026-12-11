@@ -29,6 +29,13 @@ func main() {
 // separate from main so tests observe behavior, not process plumbing.
 func run(args []string, out io.Writer) int {
 	if len(args) == 0 {
+		// Issue #11 (GUI-first): a bare double-click of builder.exe has no
+		// console to print usage to, so it opens the GUI instead. Terminal and
+		// piped invocations (CI's smoke-run) keep the usage output pinned by
+		// TestRunIdentifiesTheBuilder.
+		if gui.DetachedLaunch() {
+			return cmdGUI(nil, out)
+		}
 		fmt.Fprintf(out, "builder %s: no operation given\n", version)
 		fmt.Fprint(out, usageText())
 		return 0

@@ -52,9 +52,10 @@ boundary. All build logic stays in `internal/kit`; the GUI maps controls to a
   (`cmd/builder/builder.manifest`, compiled into the exe as a `.syso` resource
   on Windows/amd64; issue #10). The manifest is source text guarded by
   `manifest_test.go`; regenerating the `.syso` after editing it is documented
-  in `docs/win32-interop.md`. The `windowsgui` subsystem choice (bare
-  double-click launches the GUI instead of a console window) remains an open
-  product decision; the manifest carries no opinion on it.
+  in `docs/win32-interop.md`. The exe also carries the `windowsgui` PE
+  subsystem (issue #11, GUI-first): a double-click launches the GUI with no
+  console window, while terminal and piped invocations keep the CLI usage
+  output — `DetachedLaunch` decides which path a bare `builder` takes.
 - Per-monitor-v2 DPI awareness is declared in the same manifest, and the GUI
   implements the layout scaling that commitment requires: control rectangles
   and the shared font are rescaled when the window is created on a non-96-DPI

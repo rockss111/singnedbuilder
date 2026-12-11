@@ -28,15 +28,36 @@ jobs:
 
       # ADR-0005: CGO off keeps the exe a single static file with no runtime
       # dependencies (verified: the PE imports only kernel32.dll).
-      - name: Build builder.exe (single file, CGO off)
-        run: go build -o builder.exe ./cmd/builder
+      # Issue #11 (GUI-first): -H windowsgui makes a double-click launch the
+      # GUI with no console window; terminal/piped stdout still works via
+      # inherited handles. DetachedLaunch in main.go decides which path a
+      # bare `builder` takes.
+      - name: Build builder.exe (single file, CGO off, GUI subsystem)
+        run: go build -ldflags "-H windowsgui" -o builder.exe ./cmd/builder
         env:
           CGO_ENABLED: "0"
 
+      # Pin the subsystem choice where it lives: the PE optional header's
+      # Subsystem field must be 2 (GUI), not 3 (console).
+      - name: Verify GUI subsystem
+        shell: pwsh
+        run: |
+          $b = [System.IO.File]::ReadAllBytes("builder.exe")
+          $peOff = [BitConverter]::ToInt32($b, 0x3C)
+          # Optional header: Subsystem is at offset 68 within it (PE32+).
+          $sub = [BitConverter]::ToUInt16($b, $peOff + 24 + 68)
+          if ($sub -ne 2) { throw "PE subsystem = $sub, want 2 (GUI); build lost -H windowsgui" }
+          Write-Host "PE subsystem = $sub (GUI) OK"
+
       # AC2: smoke-run the published artifact on a Windows runner. Loose match
       # on purpose — this proves the exe runs, not the exact output format (the
-      # unit test pins the format).
+      # unit test pins the format). This runs under pwsh with redirected
+      # stdout, so even the GUI-subsystem exe takes the CLI usage path.
       - name: Smoke-run builder.exe
+        # A future DetachedLaunch misfire would block on the GUI's message
+        # loop instead of printing usage — timeout the step so that hangs as a
+        # failure, not a stuck job.
+        timeout-minutes: 2
         shell: pwsh
         run: |
           $out = .\builder.exe

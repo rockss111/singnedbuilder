@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rockss111/singnedbuilder/internal/gui"
 	"github.com/rockss111/singnedbuilder/internal/persona"
 )
 
@@ -246,5 +247,19 @@ func TestBuildRejectsIncompleteURLInputs(t *testing.T) {
 		} else if !strings.Contains(out.String(), "build failed") {
 			t.Errorf("case %d: error output lacks a clear message: %q", i, out.String())
 		}
+	}
+}
+
+// Issue #11 (GUI-first, option B): a bare double-click of builder.exe must
+// open the GUI instead of printing usage into a nonexistent console. The
+// decision seam is gui.DetachedLaunch: true only on Windows when no stdout
+// handle is attached. On every other host it is false, so bare `builder`
+// keeps printing usage here (pinned by TestRunIdentifiesTheBuilder).
+func TestDetachedLaunchIsFalseOffWindows(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stdout-handle check is Windows glue; CI covers the other side")
+	}
+	if gui.DetachedLaunch() {
+		t.Errorf("DetachedLaunch() = true on %s, want false", runtime.GOOS)
 	}
 }

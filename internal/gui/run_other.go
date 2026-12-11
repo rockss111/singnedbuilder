@@ -17,3 +17,9 @@ func Run() error { return errNoGUI }
 // non-Windows hosts there is no window system to initialize, so it fails
 // with the same guidance as Run.
 func SelfTest() error { return errNoGUI }
+
+// DetachedLaunch reports whether the process was started without any console
+// (issue #11: a double-click of builder.exe on Windows). Off Windows there is
+// no console-less GUI launch to distinguish, so it is always false -- bare
+// `builder` keeps printing usage on these hosts.
+func DetachedLaunch() bool { return false }

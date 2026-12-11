@@ -27,10 +27,14 @@ hidden.
 
 ### Using it
 
-- Open the GUI: double-click `builder.exe`, or run `builder.exe gui`.
+- Open the GUI: double-click `builder.exe` (no console window opens), or run
+  `builder.exe gui`.
 - Assemble a Kit headlessly, e.g.:
   `builder.exe build -payload <file.msi> -persona <name> -server-url <url> -out <dir>`
-  (`builder.exe` with no arguments prints the full usage.)
+  (`builder.exe` with no arguments in a terminal prints the full usage; the
+  exe is a GUI-subsystem build (issue #11), so it also opens the GUI when
+  double-clicked. Piped and redirected output from cmd/PowerShell works as
+  usual.)
 
 ## Cutting a release (Maintainer)
 
@@ -42,8 +46,9 @@ Releases are produced by `.github/workflows/release.yml`. To cut one:
 2. **Tag and push:** `git tag v<version> && git push origin v<version>`.
 
 The `v*` tag triggers the release workflow, which on a clean Windows runner:
-builds the single-file exe (CGO off), smoke-runs it and its GUI self-test,
-computes a SHA-256, and publishes a GitHub Release containing `builder.exe`,
+builds the single-file exe (CGO off, GUI subsystem — verified against the PE
+header), smoke-runs it and its GUI self-test, computes a SHA-256, and publishes
+a GitHub Release containing `builder.exe`,
 `builder.exe.sha256`, and notes that document the expected first-run SmartScreen
 warning.
 

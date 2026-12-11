@@ -59,7 +59,7 @@ this table is stale.
 
 | DLL | Exports bound here | Notes |
 | --- | --- | --- |
-| kernel32 | LoadLibraryExW, GetModuleHandleW, lstrcpynW, GlobalAlloc/Free/Lock/Unlock/Size | stdlib-known; lazy binding is safe — core exports since NT |
+| kernel32 | LoadLibraryExW, GetModuleHandleW, lstrcpynW, GlobalAlloc/Free/Lock/Unlock/Size, GetStdHandle, GetFileType | stdlib-known; lazy binding is safe — core exports since NT |
 | user32 | window/class/message-loop functions, clipboard (Open/Close/Empty/Set/GetClipboardData), MessageBoxW, LoadCursorW, GetSysColorBrush, AdjustWindowRectEx, DPI/rescale (SetWindowPos, GetWindowRect, GetWindow, MapWindowPoints; GetDpiForWindow best-effort — pre-1607 keeps the legacy bitmap-stretched layout) | not stdlib-known — must be loaded explicitly |
 | gdi32 | GetStockObject, SetBkMode, SetBkColor, CreateFontW, DeleteObject | not stdlib-known; GDI entry points — a standing misattribution to user32 |
 | comdlg32 | GetOpenFileNameW | not stdlib-known; validates lStructSize against its own sizeof (CDERR_STRUCTSIZE) |
@@ -124,3 +124,12 @@ the table goes through it.
   `TestSysoEmbedsTheCommittedManifest` fails when the `.syso` goes stale, so
   drift is caught in ordinary test runs; the XML constants themselves are
   pinned by `cmd/builder/manifest_test.go`.
+- **2026-12-11, stdout-handle facts (issue #11).** DetachedLaunch (GUI-first:
+  a double-click has no console to print usage to) checks
+  GetStdHandle(STD_OUTPUT_HANDLE) + GetFileType. Attributed to kernel32 from
+  memory → export tables confirmed (a console-window function living in
+  kernel32, not user32 — the same trap as GlobalAlloc). STD_OUTPUT_HANDLE =
+  ((DWORD)-11) and FILE_TYPE_UNKNOWN = 0 come from winbase.h in the mingw
+  mirror; -11 is passed as its uintptr two's-complement form. Lesson repeats:
+  attribute from export tables, not from which facility (console vs. window)
+  the API sounds like.
