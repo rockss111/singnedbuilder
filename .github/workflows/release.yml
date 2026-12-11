@@ -60,12 +60,17 @@ jobs:
         timeout-minutes: 2
         shell: pwsh
         run: |
-          $out = .\builder.exe
-          Write-Host $out
-          if ($LASTEXITCODE -ne 0) { throw "builder.exe exited $($LASTEXITCODE)" }
-          # Join first: on multi-line output, -match filters per line, so a
-          # matching line among non-matching ones would false-alarm.
-          $text = $out -join "`n"
+          # Start-Process -Wait is required for the windowsgui-subsystem exe:
+          # a bare .\builder.exe launch is asynchronous in PowerShell (no
+          # console to attach to), so $LASTEXITCODE stays unset and output is
+          # lost. The redirect gives the child a pipe stdout, which keeps it on
+          # the CLI usage path (issue #11).
+          $outFile = Join-Path $env:RUNNER_TEMP "builder-smoke.txt"
+          $p = Start-Process -FilePath .\builder.exe -Wait -PassThru -NoNewWindow `
+            -RedirectStandardOutput $outFile
+          Write-Host (Get-Content $outFile -Raw)
+          if ($p.ExitCode -ne 0) { throw "builder.exe exited $($p.ExitCode)" }
+          $text = Get-Content $outFile -Raw
           if ($text -notmatch 'builder') { throw "unexpected output: $text" }
 
       # ADR-0006 safety net (mirrors build.yml): create the GUI window, pump
@@ -75,8 +80,10 @@ jobs:
         shell: pwsh
         timeout-minutes: 5 # a hung message loop must fail, not stall the runner
         run: |
-          .\builder.exe gui -selftest
-          if ($LASTEXITCODE -ne 0) { throw "GUI self-test failed with exit $($LASTEXITCODE)" }
+          # Same asynchronous-launch caveat as the smoke-run: wait explicitly.
+          $p = Start-Process -FilePath .\builder.exe -ArgumentList 'gui', '-selftest' `
+            -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0) { throw "GUI self-test failed with exit $($p.ExitCode)" }
 
       # Operators verify their download against this (docs/release.md).
       - name: Compute SHA-256 checksum
