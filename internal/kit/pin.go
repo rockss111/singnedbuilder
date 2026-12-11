@@ -70,14 +70,16 @@ func resolveFromStore(req Request) (*pinnedPayload, error) {
 		if readErr != nil {
 			return nil, fmt.Errorf("reading pinned payload from store: %w", readErr)
 		}
-		got := sha256.Sum256(data)
-		gotHex := hex.EncodeToString(got[:])
+		gotHex := hashBytes(data)
 		if gotHex != rec.SHA256 {
 			return nil, fmt.Errorf("pinned payload in %s drifted: stored bytes hash to %s but the pin records %s — restore the pinned file or run a republish", req.StoreDir, gotHex, rec.SHA256)
 		}
 		return &pinnedPayload{data: data, sha256: rec.SHA256, pinnedAt: rec.PinnedAt}, nil
 	}
-	if err != nil && !os.IsNotExist(err) {
+	// Pin (or republish). A missing record is a new store; a corrupt one
+	// never blocks a republish — that is the store's repair path, and the
+	// re-pin replaces the record.
+	if err != nil && !req.Republish && !os.IsNotExist(err) {
 		return nil, err
 	}
 
@@ -159,10 +161,19 @@ func fetchPayload(rawURL string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("reading payload from %s: %w", rawURL, err)
 	}
-	if len(data) < 8 || !isMSI(data[:8]) {
-		return nil, fmt.Errorf("%s is not a valid MSI (missing OLE compound-file header)", rawURL)
+	if err := validateMSI(rawURL, data); err != nil {
+		return nil, err
 	}
 	return data, nil
+}
+
+// validateMSI checks the OLE compound-file shape at pin time (user story 3),
+// naming the source so the Operator knows which input to fix.
+func validateMSI(source string, data []byte) error {
+	if len(data) < 8 || !isMSI(data[:8]) {
+		return fmt.Errorf("%s is not a valid MSI (missing OLE compound-file header)", source)
+	}
+	return nil
 }
 
 func readLocalPayload(path string) (*pinnedPayload, error) {
@@ -170,8 +181,8 @@ func readLocalPayload(path string) (*pinnedPayload, error) {
 	if err != nil {
 		return nil, fmt.Errorf("opening payload source: %w", err)
 	}
-	if len(data) < 8 || !isMSI(data[:8]) {
-		return nil, fmt.Errorf("%s is not a valid MSI (missing OLE compound-file header)", filepath.Base(path))
+	if err := validateMSI(filepath.Base(path), data); err != nil {
+		return nil, err
 	}
 	return &pinnedPayload{data: data, sha256: hashBytes(data)}, nil
 }

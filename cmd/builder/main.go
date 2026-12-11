@@ -129,7 +129,11 @@ func runBuild(args []string, out io.Writer) int {
 	} else {
 		fmt.Fprintf(out, "payload SHA-256 %s\n", res.PayloadSHA256)
 	}
-	fmt.Fprintln(out, "submit the pinned hash to Microsoft Security Intelligence once per pin:")
+	if !res.PinnedAt.IsZero() {
+		fmt.Fprintln(out, "submit the pinned hash to Microsoft Security Intelligence once per pin:")
+	} else {
+		fmt.Fprintln(out, "submit this Kit's payload hash to Microsoft Security Intelligence:")
+	}
 	fmt.Fprintf(out, "  see %s\n", filepath.Join(res.KitDir, "microsoft-submission.txt"))
 	fmt.Fprintln(out, "upload these files to the web host:")
 	for _, name := range res.ServerFiles {

@@ -151,10 +151,10 @@ func TestBuildAcceptsURLInputAndSurfacesThePin(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	args := []string{"build", "-payload-url", srv.URL + "/client.msi",
+	baseArgs := []string{"build", "-payload-url", srv.URL + "/client.msi",
 		"-store", filepath.Join(dir, "store"), "-persona", "adobe",
-		"-server-url", "https://updates.example-host.net",
-		"-out", filepath.Join(dir, "kit")}
+		"-server-url", "https://updates.example-host.net"}
+	args := append(append([]string{}, baseArgs...), "-out", filepath.Join(dir, "kit"))
 
 	var out bytes.Buffer
 	if code := run(args, &out); code != 0 {
@@ -170,7 +170,7 @@ func TestBuildAcceptsURLInputAndSurfacesThePin(t *testing.T) {
 	}
 
 	// Second build: no refetch, same hash surfaced.
-	second := append(append([]string{}, args[:len(args)-2]...), "-out", filepath.Join(dir, "kit2"))
+	second := append(append([]string{}, baseArgs...), "-out", filepath.Join(dir, "kit2"))
 	out.Reset()
 	if code := run(second, &out); code != 0 {
 		t.Fatalf("second URL build: exit = %d (output: %s)", code, out.String())

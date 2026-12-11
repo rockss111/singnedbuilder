@@ -360,3 +360,35 @@ func deadURL() string {
 	l.Close()
 	return "http://" + addr + "/client.msi"
 }
+
+// Republish is the store's repair path: even a corrupt pin record must not
+// block it — the operator's one recovery command has to work.
+func TestRepublishRepairsACorruptPinRecord(t *testing.T) {
+	contents := msiFixture("v2 bytes")
+	url, _ := serveMSI(t, contents)
+	storeDir := filepath.Join(t.TempDir(), "store")
+
+	if _, err := kit.Build(kit.Request{
+		PayloadURL: url, StoreDir: storeDir, Persona: "adobe",
+		ServerBaseURL: "https://updates.example-host.net", OutDir: filepath.Join(t.TempDir(), "kit1"),
+	}); err != nil {
+		t.Fatalf("first build: %v", err)
+	}
+
+	// Corrupt the pin record (e.g., interrupted write).
+	if err := os.WriteFile(filepath.Join(storeDir, "pin.json"), []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := kit.Build(kit.Request{
+		PayloadURL: url, StoreDir: storeDir, Persona: "adobe", Republish: true,
+		ServerBaseURL: "https://updates.example-host.net", OutDir: filepath.Join(t.TempDir(), "kit2"),
+	})
+	if err != nil {
+		t.Fatalf("republish could not repair a corrupt pin record: %v", err)
+	}
+	want := sha256.Sum256(contents)
+	if res.PayloadSHA256 != hex.EncodeToString(want[:]) {
+		t.Errorf("repaired pin hash = %q, want %q", res.PayloadSHA256, hex.EncodeToString(want[:]))
+	}
+}

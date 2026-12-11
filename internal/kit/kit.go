@@ -114,7 +114,7 @@ func Build(req Request) (*Result, error) {
 		{path: filepath.Join(req.OutDir, "install-command.txt"), body: installCmd + "\n"},
 		{path: filepath.Join(req.OutDir, "lure-setup-completion.txt"), body: pack.Lures["setup-completion"] + "\n"},
 		{path: filepath.Join(req.OutDir, "lure-verify-to-continue.txt"), body: pack.Lures["verify-to-continue"] + "\n"},
-		{path: filepath.Join(req.OutDir, "microsoft-submission.txt"), body: submissionSteps(payload.sha256)},
+		{path: filepath.Join(req.OutDir, "microsoft-submission.txt"), body: submissionSteps(payload.sha256, !payload.pinnedAt.IsZero())},
 	}
 	for _, a := range artifacts {
 		if err := os.MkdirAll(filepath.Dir(a.path), 0o755); err != nil {
@@ -297,19 +297,25 @@ func personaInstaller(p *persona.Pack, base string) string {
 }
 
 // submissionSteps is the Microsoft Security Intelligence submission workflow,
-// embedded in every Kit (issue #6, ADR-0003): because the Payload bytes are
-// pinned and stable, the submitted hash stays valid — submitting against a
-// churning fingerprint would be meaningless. Operator-facing; it never ships
-// to the Target.
-func submissionSteps(sha256Hex string) string {
-	return `Microsoft Security Intelligence submission workflow
-==============================================================
-
-The Payload in this Kit is pinned: its bytes are stored byte-exact and every
-build ships those same bytes, so the hash below stays valid across operations.
-Submit it ONCE per pin to accelerate whitelisting.
-
-Pinned payload SHA-256: ` + sha256Hex + `
+// embedded in every Kit (issue #6, ADR-0003): store-pinned Payload bytes are
+// stable, so the submitted hash stays valid — submitting against a churning
+// fingerprint would be meaningless. Local-file builds have no persistent pin,
+// so their text says exactly that instead of overclaiming (CODING_STANDARDS:
+// docs describe what the code enforces). Operator-facing; never ships to the
+// Target.
+func submissionSteps(sha256Hex string, pinned bool) string {
+	pinning := "The Payload in this Kit is pinned: its bytes are stored byte-exact and every\n" +
+		"build ships those same bytes, so the hash below stays valid across operations.\n" +
+		"Submit it ONCE per pin to accelerate whitelisting."
+	if !pinned {
+		pinning = "This Kit's Payload came from a local file: this Kit has no persistent pin, and\n" +
+			"the hash below is exact for these bytes only. Submit it once per Payload\n" +
+			"version — if you rebuild from a changed local file, the hash changes and you\n" +
+			"must submit the new one."
+	}
+	return "Microsoft Security Intelligence submission workflow\n" +
+		"==============================================================\n\n" +
+		pinning + "\n\nPayload SHA-256: " + sha256Hex + `
 
 Steps:
 
@@ -318,8 +324,8 @@ Steps:
 2. Sign in with a Microsoft account.
 3. Choose the submission type for reviewing legitimate software that is being
    flagged (e.g., false positive / potentially unwanted app review).
-4. Upload the pinned payload file from this Kit's site/ directory (or provide
-   the SHA-256 above) and describe it as legitimate remote-administration
+4. Upload the payload file from this Kit's site/ directory (or provide the
+   SHA-256 above) and describe it as legitimate remote-administration
    software distributed by your organization.
 5. Wait for the review outcome before relying on SmartScreen cleanliness; do
    not assume approval.
