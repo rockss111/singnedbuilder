@@ -50,3 +50,5 @@ warning.
 You can validate the pipeline without publishing by running it manually
 (**Actions → release → Run workflow**, i.e. `workflow_dispatch`); that builds,
 smoke-runs, and uploads the artifact but skips the public Release step.
+
+`workflow_dispatch` only sees workflows on the repo's **default branch** — if a dispatch 404s, check `gh repo view --json defaultBranchRef` and repoint with `gh repo edit --default-branch <branch>` if it's stale.

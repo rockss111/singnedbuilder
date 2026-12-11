@@ -5,7 +5,7 @@
 The Builder is Go (ADR-0005); `cmd/builder` is the entry point.
 
 ```sh
-go vet ./... && go test ./...   # local checks; CI enforces these plus gofmt
+go vet ./... && go test ./...   # local checks; CI enforces more — see .github/workflows/build.yml
 ```
 
 Review judgement rules: `CODING_STANDARDS.md`.
