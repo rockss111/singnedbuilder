@@ -32,6 +32,19 @@ copies crawl at ~300 KB/s).
      a blank disk succeeds; hand-rolled layouts fail with `0x80042565` /
      "could not prepare the partition". This was THE fix that started installs.
    - `specialize`: BypassTPM/SecureBoot/RAM checks.
+   - **Windows 11 only — the hardware-gate bypass must run in `windowsPE`:**
+     Win11 media (verified on 24H2-era and 25H2 ISOs) refuses to continue at
+     "This PC doesn't currently meet Windows 11 system requirements" before the
+     unattend's other passes apply, and LabConfig keys written into the running
+     WinPE registry afterwards are ignored (measured: fresh `setup.exe` re-runs
+     still gate; a second instance only hands off to the first). The recipe that
+     works is a `<RunSynchronous>` block on the `Microsoft-Windows-Setup`
+     component **inside the `windowsPE` pass** writing, before evaluation:
+     `LabConfig\BypassTPMCheck`, `BypassSecureBootCheck`, `BypassRAMCheck`,
+     `BypassCPUCheck`, `BypassStorageCheck`, and
+     `Setup\MoSetup\AllowUpgradesWithUnsupportedTPMOrCPU` (all REG_DWORD 1).
+     With that block the wall disappears and setup proceeds to disk selection;
+     omit `<ImageInstall>` and let the product key select the edition.
    - `oobeSystem`: create the operator account; FirstLogonCommands enable WinRM.
 2. Deliver the answer file as a **second CD-ROM** (`genisoimage -J`). Setup
    scans it as removable media at boot. A FAT floppy image is NOT reliable:
@@ -47,6 +60,9 @@ copies crawl at ~300 KB/s).
    setup screen): you land on the desktop with the built-in Administrator, no
    OOBE UI to fight. Mouse clicks are unreliable during OOBE; keyboard focus-ring
    navigation is the reliable input there, and plain mouse works everywhere else.
+   (If a run needs the normal OOBE path instead — e.g. #9's clean-VM gate runs —
+   vncdotool clicks do work in OOBE: see the coordinate note under
+   "vncdotool input quirks" below.)
 
 ## Guest-side automation setup
 
@@ -96,3 +112,9 @@ copies crawl at ~300 KB/s).
   shift explicitly (`keyDown('shift')` + `keyPress(ch)` + `keyUp('shift')`) only
   for characters that truly need it; `.`, `/`, `\` do not. Keep >=100 ms sleeps
   between keys under TCG.
+- **Click coordinates are framebuffer pixels (1024x768 at default geometry).**
+  Screenshots handed to vision are downscaled (720x540): multiply preview
+  coordinates by ~1.42 before clicking, or clicks land just off the target.
+  The mouse cursor is rendered in screendumps — use it to confirm aim before
+  pressing. "Clicks don't work in OOBE" was a coordinate-math bug, not an input
+  limitation (#9, measured).

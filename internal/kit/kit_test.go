@@ -240,6 +240,31 @@ func TestPersonaInstallerIsBrandedSilentAndHasAFailureState(t *testing.T) {
 	if !strings.Contains(hta, "msiexec") || !strings.Contains(hta, "/quiet") {
 		t.Error("persona installer does not install the Payload silently (msiexec /quiet)")
 	}
+	// #9 release-gate finding (Win10 19045, Windows PowerShell 5.1): an inline
+	// comma array passed directly to -ArgumentList fails to bind when the command
+	// runs via powershell.exe -Command ("A positional parameter cannot be found
+	// that accepts argument 'System.Object[]'"). The installer must build the
+	// argument list in an array variable and bind that variable.
+	if !strings.Contains(hta, "$a = @(") || !strings.Contains(hta, "-ArgumentList $a") {
+		t.Error("persona installer does not bind msiexec arguments via an array variable (PS 5.1 -Command binding)")
+	}
+	if strings.Contains(hta, "-ArgumentList '/i',") {
+		t.Error("persona installer passes an inline comma array to -ArgumentList; PS 5.1 -Command cannot bind it")
+	}
+	// #9 release-gate finding (Error 1925): a medium-IL msiexec launch is never
+	// elevated and /quiet suppresses the consent UI, so the silent install must
+	// force the UAC consent explicitly.
+	if !strings.Contains(hta, "-Verb RunAs") {
+		t.Error("persona installer does not force UAC consent (-Verb RunAs); per-machine install fails with Error 1925 from medium IL")
+	}
+	// #9 release-gate finding: HTA renders in Trident quirks mode where the
+	// hidden attribute is ignored; states must toggle via inline style.
+	if !strings.Contains(hta, `id="done" style="display:none"`) || !strings.Contains(hta, `id="failed" style="display:none"`) {
+		t.Error("persona installer relies on the hidden attribute, which HTA quirks mode ignores; use inline display styles")
+	}
+	if strings.Contains(hta, ".hidden = true") {
+		t.Error("persona installer toggles states via the hidden property, which HTA quirks mode may ignore")
+	}
 	// The failure state must reference the payload URL it failed to fetch and
 	// be generic and plausible — no tenant leakage, no jargon.
 	if !strings.Contains(hta, "https://updates.example-host.net/AdobeAcrobatUpdate.msi") {
