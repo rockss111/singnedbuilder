@@ -33,7 +33,8 @@ assumed — see [harness/evidence/runs/](harness/evidence/runs/).
 ## Step 1 — Download the Builder
 
 Grab the latest release: **`builder.exe`** from
-<https://github.com/rockss111/singnedbuilder/releases> (currently `v0.1.0`).
+<https://github.com/rockss111/singnedbuilder/releases> (currently `v0.2.0` — use the newest release; `v0.1.0` predates the
+double-click-opens-GUI fix and the persona-installer fixes).
 It is a single portable file — no installer, no runtime to set up. It runs on
 any Windows PC and works offline (local-input builds need no network).
 
