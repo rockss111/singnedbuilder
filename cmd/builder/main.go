@@ -19,7 +19,7 @@ import (
 
 // version identifies this build; CI's smoke-run asserts it executed the
 // binary we just built.
-const version = "0.1.0"
+const version = "0.2.0"
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout))
