@@ -47,7 +47,8 @@ type Request struct {
 	PackDir string
 	// ServerBaseURL is where the Operator will host site/ (no trailing slash).
 	ServerBaseURL string
-	// OutDir is the Kit directory to create.
+	// OutDir is the Kit directory to create. A successful build replaces any
+	// existing Kit at that path completely with the validated staged Kit.
 	OutDir string
 	// TenantStrings are operator-supplied strings (e.g., the tenant host) that
 	// must never appear in Target-visible text.
@@ -90,6 +91,9 @@ func Build(req Request) (*Result, error) {
 	if req.ServerBaseURL == "" {
 		return nil, fmt.Errorf("ServerBaseURL is required")
 	}
+	if req.OutDir == "" {
+		return nil, fmt.Errorf("OutDir is required")
+	}
 	base := strings.TrimRight(req.ServerBaseURL, "/")
 
 	// Payload first: a broken source must fail before anything is promised.
@@ -98,7 +102,36 @@ func Build(req Request) (*Result, error) {
 		return nil, err
 	}
 
-	siteDir := filepath.Join(req.OutDir, "site")
+	outDir := filepath.Clean(req.OutDir)
+	absOutDir, err := filepath.Abs(outDir)
+	if err != nil {
+		return nil, fmt.Errorf("resolving kit output directory: %w", err)
+	}
+	parentDir := filepath.Dir(absOutDir)
+	missingParents, err := missingParentDirs(parentDir)
+	if err != nil {
+		return nil, fmt.Errorf("checking kit parent directories: %w", err)
+	}
+	if err := os.MkdirAll(parentDir, 0o755); err != nil {
+		removeEmptyDirs(missingParents)
+		return nil, fmt.Errorf("creating kit parent directory: %w", err)
+	}
+	stageDir, err := os.MkdirTemp(parentDir, ".kit-staging-")
+	if err != nil {
+		removeEmptyDirs(missingParents)
+		return nil, fmt.Errorf("creating staged kit directory: %w", err)
+	}
+	defer func() {
+		if stageDir != "" {
+			_ = os.RemoveAll(stageDir)
+			removeEmptyDirs(missingParents)
+		}
+	}()
+	if err := os.Chmod(stageDir, 0o755); err != nil {
+		return nil, fmt.Errorf("setting staged kit directory mode: %w", err)
+	}
+
+	siteDir := filepath.Join(stageDir, "site")
 	if err := os.MkdirAll(siteDir, 0o755); err != nil {
 		return nil, fmt.Errorf("creating kit directory: %w", err)
 	}
@@ -111,10 +144,10 @@ func Build(req Request) (*Result, error) {
 		{path: filepath.Join(siteDir, "index.html"), body: decoyPage(pack, base, installCmd)},
 		{path: filepath.Join(siteDir, pack.InstallerFile), body: personaInstaller(pack, base)},
 		{path: filepath.Join(siteDir, pack.IconFile), body: string(pack.IconData)},
-		{path: filepath.Join(req.OutDir, "install-command.txt"), body: installCmd + "\n"},
-		{path: filepath.Join(req.OutDir, "lure-setup-completion.txt"), body: pack.Lures["setup-completion"] + "\n"},
-		{path: filepath.Join(req.OutDir, "lure-verify-to-continue.txt"), body: pack.Lures["verify-to-continue"] + "\n"},
-		{path: filepath.Join(req.OutDir, "microsoft-submission.txt"), body: submissionSteps(payload.sha256, !payload.pinnedAt.IsZero())},
+		{path: filepath.Join(stageDir, "install-command.txt"), body: installCmd + "\n"},
+		{path: filepath.Join(stageDir, "lure-setup-completion.txt"), body: pack.Lures["setup-completion"] + "\n"},
+		{path: filepath.Join(stageDir, "lure-verify-to-continue.txt"), body: pack.Lures["verify-to-continue"] + "\n"},
+		{path: filepath.Join(stageDir, "microsoft-submission.txt"), body: submissionSteps(payload.sha256, !payload.pinnedAt.IsZero())},
 	}
 	for _, a := range artifacts {
 		if err := os.MkdirAll(filepath.Dir(a.path), 0o755); err != nil {
@@ -128,7 +161,7 @@ func Build(req Request) (*Result, error) {
 	// Masquerade check at the boundary itself: if any Target-visible text we
 	// just wrote leaks the payload's brand or the tenant, the Kit is rejected
 	// rather than shipped quietly broken (user stories 3 and 11).
-	if err := checkForbidden(req.OutDir, append([]string{"screenconnect"}, req.TenantStrings...)); err != nil {
+	if err := checkForbidden(stageDir, append([]string{"screenconnect"}, req.TenantStrings...)); err != nil {
 		return nil, err
 	}
 
@@ -143,13 +176,80 @@ func Build(req Request) (*Result, error) {
 	if err != nil {
 		return nil, fmt.Errorf("encoding manifest: %w", err)
 	}
-	if err := os.WriteFile(filepath.Join(req.OutDir, "manifest.json"), append(raw, '\n'), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(stageDir, "manifest.json"), append(raw, '\n'), 0o644); err != nil {
 		return nil, fmt.Errorf("writing manifest: %w", err)
 	}
 
-	return &Result{KitDir: req.OutDir, PayloadSHA256: payload.sha256, ServerFiles: pack.ServerFiles, PinnedAt: payload.pinnedAt}, nil
+	if err := commitStagedKit(stageDir, absOutDir); err != nil {
+		return nil, fmt.Errorf("committing staged kit output: %w", err)
+	}
+	stageDir = ""
+
+	return &Result{KitDir: outDir, PayloadSHA256: payload.sha256, ServerFiles: pack.ServerFiles, PinnedAt: payload.pinnedAt}, nil
 }
 
+// missingParentDirs returns the ancestors of dir that do not exist yet, leaf
+// first. Only these directories may be removed if the build fails and must
+// not leave parent-directory residue; pre-existing ancestors are preserved.
+func missingParentDirs(dir string) ([]string, error) {
+	var missing []string
+	for cur := dir; ; {
+		_, err := os.Lstat(cur)
+		if err == nil {
+			return missing, nil
+		}
+		if !os.IsNotExist(err) {
+			return nil, err
+		}
+		missing = append(missing, cur)
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return missing, nil
+		}
+		cur = parent
+	}
+}
+
+// removeEmptyDirs removes the recorded directories if they are still empty,
+// leaf first. Existing or non-empty ancestors fail harmlessly.
+func removeEmptyDirs(dirs []string) {
+	for _, dir := range dirs {
+		_ = os.Remove(dir)
+	}
+}
+
+// commitStagedKit installs a validated staged Kit at outDir. When outDir
+// already exists it is moved aside first so a failed install can put the prior
+// Kit back intact; otherwise the staged directory is renamed directly into
+// place. backup is removed only after the new Kit is committed.
+func commitStagedKit(stageDir, outDir string) error {
+	info, err := os.Lstat(outDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return os.Rename(stageDir, outDir)
+		}
+		return err
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("kit output path is not a directory: %s", outDir)
+	}
+	backup := stageDir + ".previous"
+	if err := os.Rename(outDir, backup); err != nil {
+		return fmt.Errorf("moving previous kit aside: %w", err)
+	}
+	if err := os.Rename(stageDir, outDir); err != nil {
+		if rollbackErr := os.Rename(backup, outDir); rollbackErr != nil {
+			return fmt.Errorf("installing staged kit: %w (rollback previous kit failed: %v)", err, rollbackErr)
+		}
+		return fmt.Errorf("installing staged kit: %w", err)
+	}
+	// The new Kit is committed; removing the replaced copy is best-effort
+	// cleanup and must not turn a successful commit into an error.
+	_ = os.RemoveAll(backup)
+	return nil
+}
+
+// artifact is one staged output file path and its complete contents.
 type artifact struct {
 	path string
 	body string
