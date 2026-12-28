@@ -1,1 +1,4 @@
 /builder.exe
+# Test-only secrets and downloaded test fixtures; never commit these.
+.env.test.local
+.test-assets/

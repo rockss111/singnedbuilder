@@ -3,7 +3,7 @@
 // into the complete set of artifacts an Operator hosts for an operation.
 //
 // This boundary is the only automated test seam (spec #1): tests observe what
-// lands on disk, never how it got there. The GUI (not built yet) is a thin
+// lands on disk, never how it got there. The GUI (ADR-0006) is a thin
 // shell over Build.
 package kit
 

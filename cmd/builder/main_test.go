@@ -34,7 +34,7 @@ func TestRunIdentifiesTheBuilder(t *testing.T) {
 	}
 }
 
-// The headless build entry is the seam the GUI will later wrap: one
+// The headless build entry is the seam the GUI also wraps: one
 // invocation must assemble a Kit directory on disk. Asserted only through
 // observable output (the filesystem and stdout), never internals.
 func TestBuildAssemblesAKitHeadlessly(t *testing.T) {

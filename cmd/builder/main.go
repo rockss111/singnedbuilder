@@ -1,6 +1,6 @@
 // Command builder assembles delivery Kits (spec #1). The headless entry is
 // the only automated test seam: internal/kit.Build is verified at file level,
-// and this CLI is a thin shell over it that the future GUI will also call.
+// and this CLI is a thin shell over it, as is the GUI (ADR-0006).
 package main
 
 import (
