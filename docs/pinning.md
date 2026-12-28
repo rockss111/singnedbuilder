@@ -1,9 +1,11 @@
 # Payload pinning, republish, and Microsoft submission
 
 Implements issue #6 per ADR-0003 (`docs/adr/0003-pin-payload-bytes.md`). The
-Builder never transforms the Payload's bytes; it pins one exact copy and ships
-that copy forever, so the fingerprint stays stable and any reputation earned
-sticks.
+Builder never repacks or mutates the Payload's bytes; it pins one exact copy and
+ships that copy forever, so the fingerprint stays stable and any reputation
+earned sticks. A JS Dropper's Encrypted copy is the recorded reversible exception
+(ADR-0007): its decrypted bytes must match the pin before installation, while
+the pinned Payload and hosted `.msi` remain byte-identical.
 
 ## Pinning from a URL
 

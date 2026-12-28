@@ -17,4 +17,4 @@ Code signing is off the table as a hard requirement — no certificates, ever. S
 
 - The "browser-downloaded .exe" shape is dead: any file that arrives through a browser gets marked, and every marked unseen file is checked.
 - Machines with Smart App Control fully On are a documented exception (Microsoft offers no per-app bypass); clean installs ship in Evaluation mode, which blocks nothing.
-- Every gate claim must be empirically verified by the VM test harness, never assumed.
+- Every gate claim must be empirically verified by the VM test harness, never assumed; Hard Zero is judged per artifact and delivery route, so JS Dropper routes each need separate evidence (ADR-0008).

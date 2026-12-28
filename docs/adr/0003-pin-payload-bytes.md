@@ -16,3 +16,4 @@ The ScreenConnect client MSI embeds tenant configuration (server host, port, ses
 - A manual republish step whenever tenant configuration changes; forgetting it ships a stale client (documented, not automated away — automation would recreate the churn problem).
 - Runtime freshness is traded for fingerprint stability: any trust earned by the pinned hash sticks.
 - Embedding the pinned MSI inside other artifacts (e.g., the persona installer) preserves byte identity and is allowed; rewriting its bytes is not.
+- ADR-0007 records the deliberate exception: an Encrypted copy inside a JS Dropper decrypts back to these bytes (hash-verified), while the pinned Payload and hosted `.msi` themselves stay byte-identical.

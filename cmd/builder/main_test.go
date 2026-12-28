@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -64,6 +65,97 @@ func TestBuildAssemblesAKitHeadlessly(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "SHA-256") {
 		t.Errorf("stdout does not report the payload hash: %q", out.String())
+	}
+}
+
+// Issue #16 (ADR-0008): -js-dropper is opt-in. Disabled CLI builds keep the
+// exact legacy artifact set, site upload list, and stdout output. Enabled
+// builds emit the persona-named standalone JS Dropper for local .msi inputs.
+func TestBuildJSDropperIsCLIOptInAndDisabledOutputIsExact(t *testing.T) {
+	dir := t.TempDir()
+	contents := append([]byte{0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1}, []byte("fixture")...)
+	msi := filepath.Join(dir, "client.msi")
+	if err := os.WriteFile(msi, contents, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	disabledDir := filepath.Join(dir, "kit-disabled")
+	var disabledOut bytes.Buffer
+	code := run([]string{"build", "-payload", msi, "-persona", "adobe",
+		"-server-url", "https://updates.example-host.net", "-out", disabledDir}, &disabledOut)
+	if code != 0 {
+		t.Fatalf("disabled build exit = %d (output: %s)", code, disabledOut.String())
+	}
+	wantDisabled := fmt.Sprintf("builder %s: Kit assembled in %s\n"+
+		"payload SHA-256 %x\n"+
+		"submit this Kit's payload hash to Microsoft Security Intelligence:\n"+
+		"  see %s\n"+
+		"upload these files to the web host:\n"+
+		"  site/index.html\n"+
+		"  site/AdobeAcrobatUpdate.hta\n"+
+		"  site/AdobeAcrobatUpdate.msi\n"+
+		"  site/AdobeAcrobatUpdate.ico\n",
+		version, disabledDir, sha256.Sum256(contents), filepath.Join(disabledDir, "microsoft-submission.txt"))
+	if disabledOut.String() != wantDisabled {
+		t.Errorf("disabled CLI output changed:\n got: %q\nwant: %q", disabledOut.String(), wantDisabled)
+	}
+	if _, err := os.Stat(filepath.Join(disabledDir, "site", "AdobeAcrobatUpdate.js")); !os.IsNotExist(err) {
+		t.Errorf("disabled build emitted a JS Dropper: %v", err)
+	}
+
+	enabledDir := filepath.Join(dir, "kit-enabled")
+	var enabledOut bytes.Buffer
+	code = run([]string{"build", "-payload", msi, "-persona", "adobe",
+		"-server-url", "https://updates.example-host.net", "-out", enabledDir,
+		"-js-dropper"}, &enabledOut)
+	if code != 0 {
+		t.Fatalf("enabled build exit = %d (output: %s)", code, enabledOut.String())
+	}
+	jsPath := filepath.Join(enabledDir, "site", "AdobeAcrobatUpdate.js")
+	jsRaw, err := os.ReadFile(jsPath)
+	if err != nil {
+		t.Fatalf("enabled local build missing persona-named JS Dropper: %v", err)
+	}
+	if !strings.Contains(enabledOut.String(), "  site/AdobeAcrobatUpdate.js\n") {
+		t.Errorf("enabled build stdout upload list omits the JS Dropper: %q", enabledOut.String())
+	}
+	js := string(jsRaw)
+	if strings.Contains(js, "https://") || strings.Contains(js, "http://") || strings.Contains(js, "curl") {
+		t.Errorf("standalone JS Dropper carries a runtime payload fetch: %s", js[:min(len(js), 160)])
+	}
+}
+
+// Enabled URL-sourced builds also emit the persona-named standalone JS
+// Dropper from the pinned Payload bytes; the source URL is not embedded as a
+// runtime fetch, and the persistent pin is fetched once as before.
+func TestBuildJSDropperWithURLInputEmitsStandaloneArtifact(t *testing.T) {
+	dir := t.TempDir()
+	contents := append([]byte{0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1}, []byte("served fixture")...)
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		w.Write(contents)
+	}))
+	defer srv.Close()
+
+	outDir := filepath.Join(dir, "kit")
+	var out bytes.Buffer
+	code := run([]string{"build", "-payload-url", srv.URL + "/client.msi",
+		"-store", filepath.Join(dir, "store"), "-persona", "adobe",
+		"-server-url", "https://updates.example-host.net", "-out", outDir,
+		"-js-dropper"}, &out)
+	if code != 0 {
+		t.Fatalf("enabled URL build exit = %d (output: %s)", code, out.String())
+	}
+	jsRaw, err := os.ReadFile(filepath.Join(outDir, "site", "AdobeAcrobatUpdate.js"))
+	if err != nil {
+		t.Fatalf("enabled URL build missing persona-named JS Dropper: %v", err)
+	}
+	if strings.Contains(string(jsRaw), srv.URL) {
+		t.Errorf("JS Dropper embeds source URL %q for a runtime fetch", srv.URL)
+	}
+	if hits != 1 {
+		t.Errorf("URL pin fetched %d times, want 1", hits)
 	}
 }
 

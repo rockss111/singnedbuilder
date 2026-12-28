@@ -57,8 +57,8 @@ func run(args []string, out io.Writer) int {
 func usageText() string {
 	return fmt.Sprintf(`usage:
   builder gui [-selftest]   open the Builder window (Windows; ADR-0006)
-  builder build -payload <local MSI> (-persona <name> | -pack-dir <dir>) -server-url <URL> -out <dir> [-tenant <string>]...
-  builder build -payload-url <URL> -store <dir> (-persona <name> | -pack-dir <dir>) -server-url <URL> -out <dir> [-republish]
+  builder build -payload <local MSI> (-persona <name> | -pack-dir <dir>) -server-url <URL> -out <dir> [-tenant <string>]... [-js-dropper]
+  builder build -payload-url <URL> -store <dir> (-persona <name> | -pack-dir <dir>) -server-url <URL> -out <dir> [-republish] [-js-dropper]
 
 Assembles a complete Kit (Decoy page, Install command, Persona installer,
 pinned Payload, hash manifest, Lure messages, submission steps) into <dir>.
@@ -73,6 +73,8 @@ configuration change — never run it automatically.
 -pack-dir points at an Operator-supplied pack directory instead of a
 built-in (see docs/persona-packs.md). -tenant may be repeated for each
 string that must stay out of Target-visible text (e.g., the tenant host).
+-js-dropper opts into the standalone encrypted JS Dropper artifact (default
+off; existing artifacts stay unchanged).
 `, strings.Join(persona.BuiltIns(), ", "))
 }
 
@@ -111,6 +113,7 @@ type buildFlags struct {
 	payloadURL string
 	store      string
 	republish  bool
+	jsDropper  bool
 	persona    string
 	packDir    string
 	serverURL  string
@@ -130,6 +133,7 @@ func runBuild(args []string, out io.Writer) int {
 	fs.StringVar(&f.payloadURL, "payload-url", "", "URL to fetch the Payload from (pinned into -store on first use)")
 	fs.StringVar(&f.store, "store", "", "persistent payload store directory (required with -payload-url)")
 	fs.BoolVar(&f.republish, "republish", false, "force a re-pin from the source (explicit republish step after tenant changes)")
+	fs.BoolVar(&f.jsDropper, "js-dropper", false, "generate the opt-in standalone encrypted JS Dropper artifact")
 	fs.StringVar(&f.persona, "persona", "", "Persona pack name (built-in: "+strings.Join(persona.BuiltIns(), ", ")+")")
 	fs.StringVar(&f.packDir, "pack-dir", "", "Operator-supplied pack directory (instead of -persona)")
 	fs.StringVar(&f.serverURL, "server-url", "", "base URL the Kit will be hosted at")
@@ -158,6 +162,7 @@ func runBuild(args []string, out io.Writer) int {
 		ServerBaseURL: f.serverURL,
 		OutDir:        f.out,
 		TenantStrings: f.tenants,
+		JSDropper:     f.jsDropper,
 	})
 	if err != nil {
 		fmt.Fprintf(out, "build failed: %v\n", err)
