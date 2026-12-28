@@ -68,6 +68,10 @@ type Result struct {
 	KitDir        string
 	PayloadSHA256 string
 	ServerFiles   []string
+	// OperatorFiles lists enabled Operator-facing artifacts (route-a/b button
+	// snippets) that are not hosted server files and are excluded from
+	// ServerFiles/manifest. Empty on disabled builds.
+	OperatorFiles []string
 	// PinnedAt is when the Payload was pinned into the store (UTC). Zero for
 	// local-file builds, which pin no persistent copy.
 	PinnedAt time.Time
@@ -148,6 +152,7 @@ func Build(req Request) (*Result, error) {
 	installCmd := installCommand(base, pack.InstallerFile)
 
 	serverFiles := pack.ServerFiles
+	var operatorFiles []string
 	artifacts := []artifact{
 		{path: filepath.Join(siteDir, "index.html"), body: decoyPage(pack, base, installCmd)},
 		{path: filepath.Join(siteDir, pack.InstallerFile), body: personaInstaller(pack, base)},
@@ -158,12 +163,25 @@ func Build(req Request) (*Result, error) {
 		{path: filepath.Join(stageDir, "microsoft-submission.txt"), body: submissionSteps(payload.sha256, !payload.pinnedAt.IsZero())},
 	}
 	if req.JSDropper {
-		name, body, err := jsDropperArtifact(pack, payload)
+		jsStem, jsName, continueName := dropperFileNames(pack)
+		jsBody, err := jsDropperArtifact(jsStem, payload)
 		if err != nil {
 			return nil, err
 		}
-		serverFiles = append(append([]string(nil), pack.ServerFiles...), name)
-		artifacts = append(artifacts, artifact{path: filepath.Join(siteDir, name), body: body})
+		serverFiles = append(append([]string(nil), pack.ServerFiles...), jsName, continueName)
+		artifacts = append(artifacts,
+			artifact{path: filepath.Join(siteDir, jsName), body: jsBody},
+			artifact{path: filepath.Join(siteDir, continueName), body: continuePage(pack, routeBCommand(base, jsName))},
+		)
+		routeAURL := base + "/" + jsName
+		routeBPageURL := base + "/" + continueName
+		artifacts = append(artifacts,
+			artifact{path: filepath.Join(stageDir, buttonWebpageAFile), body: buttonSnippet(routeAURL, "Route (a) webpage button: paste into a webpage body")},
+			artifact{path: filepath.Join(stageDir, buttonEmailAFile), body: buttonSnippet(routeAURL, "Route (a) email button: paste into an email body (email clients strip scripts)")},
+			artifact{path: filepath.Join(stageDir, buttonWebpageBFile), body: buttonSnippet(routeBPageURL, "Route (b) webpage button: paste into a webpage body")},
+			artifact{path: filepath.Join(stageDir, buttonEmailBFile), body: buttonSnippet(routeBPageURL, "Route (b) email button: paste into an email body (links to the hosted Continue page)")},
+		)
+		operatorFiles = []string{buttonWebpageAFile, buttonEmailAFile, buttonWebpageBFile, buttonEmailBFile}
 	}
 	for _, a := range artifacts {
 		if err := os.MkdirAll(filepath.Dir(a.path), 0o755); err != nil {
@@ -175,8 +193,9 @@ func Build(req Request) (*Result, error) {
 	}
 
 	// Masquerade check at the boundary itself: if any Target-visible text we
-	// just wrote leaks the payload's brand or the tenant, the Kit is rejected
-	// rather than shipped quietly broken (user stories 3 and 11).
+	// just wrote leaks the payload's brand or the tenant — including the
+	// Continue page and button/snippet labels — the Kit is rejected rather
+	// than shipped quietly broken (user stories 3 and 11).
 	if err := checkForbidden(stageDir, append([]string{"screenconnect"}, req.TenantStrings...)); err != nil {
 		return nil, err
 	}
@@ -201,7 +220,8 @@ func Build(req Request) (*Result, error) {
 	}
 	stageDir = ""
 
-	return &Result{KitDir: outDir, PayloadSHA256: payload.sha256, ServerFiles: serverFiles, PinnedAt: payload.pinnedAt}, nil
+	return &Result{KitDir: outDir, PayloadSHA256: payload.sha256, ServerFiles: serverFiles,
+		OperatorFiles: operatorFiles, PinnedAt: payload.pinnedAt}, nil
 }
 
 // missingParentDirs returns the ancestors of dir that do not exist yet, leaf

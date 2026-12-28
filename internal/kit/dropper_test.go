@@ -106,8 +106,11 @@ func TestEnabledJSDropperEmitsPersonaNamedArtifactAndUploadTruth(t *testing.T) {
 	if _, err := os.Stat(jsPath); err != nil {
 		t.Errorf("enabled build is missing persona-named JS Dropper %s: %v", jsPath, err)
 	}
+	if _, err := os.Stat(filepath.Join(outDir, "site", "AdobeAcrobatUpdateContinue.html")); err != nil {
+		t.Errorf("enabled build is missing hosted Continue page: %v", err)
+	}
 	wantServerFiles := []string{
-		"index.html", "AdobeAcrobatUpdate.hta", "AdobeAcrobatUpdate.msi", "AdobeAcrobatUpdate.ico", "AdobeAcrobatUpdate.js",
+		"index.html", "AdobeAcrobatUpdate.hta", "AdobeAcrobatUpdate.msi", "AdobeAcrobatUpdate.ico", "AdobeAcrobatUpdate.js", "AdobeAcrobatUpdateContinue.html",
 	}
 	if !reflect.DeepEqual(res.ServerFiles, wantServerFiles) {
 		t.Errorf("enabled Result.ServerFiles = %v, want %v", res.ServerFiles, wantServerFiles)
@@ -224,8 +227,12 @@ func TestEnabledJSDropperAllBuiltInsAndCustomPack(t *testing.T) {
 			if _, err := os.Stat(filepath.Join(outDir, "site", stem+".js")); err != nil {
 				t.Errorf("built-in %q missing persona-derived %s.js: %v", name, stem, err)
 			}
-			if !reflect.DeepEqual(res.ServerFiles, append(append([]string(nil), pack.ServerFiles...), stem+".js")) {
-				t.Errorf("built-in %q ServerFiles = %v, want legacy pack list plus %s.js", name, res.ServerFiles, stem)
+			if _, err := os.Stat(filepath.Join(outDir, "site", stem+"Continue.html")); err != nil {
+				t.Errorf("built-in %q missing persona-derived %sContinue.html: %v", name, stem, err)
+			}
+			wantServerFiles := append(append([]string(nil), pack.ServerFiles...), stem+".js", stem+"Continue.html")
+			if !reflect.DeepEqual(res.ServerFiles, wantServerFiles) {
+				t.Errorf("built-in %q ServerFiles = %v, want legacy pack list plus %s.js and %sContinue.html", name, res.ServerFiles, stem, stem)
 			}
 		})
 	}
@@ -251,8 +258,11 @@ func TestEnabledJSDropperAllBuiltInsAndCustomPack(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(outDir, "site", "AcmeSetup.js")); err != nil {
 		t.Errorf("custom pack missing persona-derived AcmeSetup.js: %v", err)
 	}
-	if !reflect.DeepEqual(res.ServerFiles, []string{"index.html", "AcmeSetup.hta", "Acme.msi", "Acme.ico", "AcmeSetup.js"}) {
-		t.Errorf("custom pack ServerFiles = %v, want legacy list plus AcmeSetup.js", res.ServerFiles)
+	if _, err := os.Stat(filepath.Join(outDir, "site", "AcmeSetupContinue.html")); err != nil {
+		t.Errorf("custom pack missing persona-derived AcmeSetupContinue.html: %v", err)
+	}
+	if !reflect.DeepEqual(res.ServerFiles, []string{"index.html", "AcmeSetup.hta", "Acme.msi", "Acme.ico", "AcmeSetup.js", "AcmeSetupContinue.html"}) {
+		t.Errorf("custom pack ServerFiles = %v, want legacy list plus AcmeSetup.js and AcmeSetupContinue.html", res.ServerFiles)
 	}
 }
 
@@ -298,8 +308,11 @@ func TestEnabledJSDropperCustomJSInstallerDoesNotOverwriteInstaller(t *testing.T
 	if _, err := os.Stat(filepath.Join(enabledDir, "site", "Raw-dropper.js")); err != nil {
 		t.Errorf("collision-free JS Dropper Raw-dropper.js missing: %v", err)
 	}
-	if !reflect.DeepEqual(res.ServerFiles, []string{"index.html", "Raw.js", "Raw.msi", "Raw.ico", "Raw-dropper.js"}) {
-		t.Errorf("collision ServerFiles = %v, want legacy list plus Raw-dropper.js", res.ServerFiles)
+	if _, err := os.Stat(filepath.Join(enabledDir, "site", "RawContinue.html")); err != nil {
+		t.Errorf("installer-stem-derived Continue page RawContinue.html missing: %v", err)
+	}
+	if !reflect.DeepEqual(res.ServerFiles, []string{"index.html", "Raw.js", "Raw.msi", "Raw.ico", "Raw-dropper.js", "RawContinue.html"}) {
+		t.Errorf("collision ServerFiles = %v, want legacy list plus Raw-dropper.js and RawContinue.html", res.ServerFiles)
 	}
 }
 

@@ -102,6 +102,15 @@ func TestBuildJSDropperIsCLIOptInAndDisabledOutputIsExact(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(disabledDir, "site", "AdobeAcrobatUpdate.js")); !os.IsNotExist(err) {
 		t.Errorf("disabled build emitted a JS Dropper: %v", err)
 	}
+	for _, rel := range []string{
+		filepath.Join("site", "AdobeAcrobatUpdate.js"),
+		filepath.Join("site", "AdobeAcrobatUpdateContinue.html"),
+		"button-webpage-a.html", "button-email-a.html", "button-webpage-b.html", "button-email-b.html",
+	} {
+		if _, err := os.Stat(filepath.Join(disabledDir, rel)); !os.IsNotExist(err) {
+			t.Errorf("disabled CLI build emitted route artifact %s: %v", rel, err)
+		}
+	}
 
 	enabledDir := filepath.Join(dir, "kit-enabled")
 	var enabledOut bytes.Buffer
@@ -118,6 +127,24 @@ func TestBuildJSDropperIsCLIOptInAndDisabledOutputIsExact(t *testing.T) {
 	}
 	if !strings.Contains(enabledOut.String(), "  site/AdobeAcrobatUpdate.js\n") {
 		t.Errorf("enabled build stdout upload list omits the JS Dropper: %q", enabledOut.String())
+	}
+	wantUploadAndOperator := "upload these files to the web host:\n" +
+		"  site/index.html\n" +
+		"  site/AdobeAcrobatUpdate.hta\n" +
+		"  site/AdobeAcrobatUpdate.msi\n" +
+		"  site/AdobeAcrobatUpdate.ico\n" +
+		"  site/AdobeAcrobatUpdate.js\n" +
+		"  site/AdobeAcrobatUpdateContinue.html\n" +
+		"Operator artifacts (not hosted server files; paste into webpage or email):\n" +
+		"  button-webpage-a.html\n" +
+		"  button-email-a.html\n" +
+		"  button-webpage-b.html\n" +
+		"  button-email-b.html\n"
+	if !strings.Contains(enabledOut.String(), wantUploadAndOperator) {
+		t.Errorf("enabled CLI stdout upload/Operator truth mismatch:\n got: %q\nwant substring: %q", enabledOut.String(), wantUploadAndOperator)
+	}
+	if strings.Contains(enabledOut.String(), "site/button-") {
+		t.Errorf("CLI listed an Operator snippet as a hosted server file: %q", enabledOut.String())
 	}
 	js := string(jsRaw)
 	if strings.Contains(js, "https://") || strings.Contains(js, "http://") || strings.Contains(js, "curl") {
@@ -307,6 +334,17 @@ func TestGuiSubcommandRejectsUnknownFlags(t *testing.T) {
 func TestUsageMentionsTheGui(t *testing.T) {
 	if u := usageText(); !strings.Contains(u, "builder gui") {
 		t.Errorf("usage text does not mention the gui operation:\n%s", u)
+	}
+}
+
+// Issue #17: CLI usage truth includes the hosted Continue page and
+// Operator-facing button snippets enabled by -js-dropper.
+func TestUsageMentionsJSDropperRouteArtifacts(t *testing.T) {
+	u := usageText()
+	for _, want := range []string{"-js-dropper", "Continue", "button snippets"} {
+		if !strings.Contains(u, want) {
+			t.Errorf("usage text does not mention %q:\n%s", want, u)
+		}
 	}
 }
 

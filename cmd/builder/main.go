@@ -73,8 +73,9 @@ configuration change — never run it automatically.
 -pack-dir points at an Operator-supplied pack directory instead of a
 built-in (see docs/persona-packs.md). -tenant may be repeated for each
 string that must stay out of Target-visible text (e.g., the tenant host).
--js-dropper opts into the standalone encrypted JS Dropper artifact (default
-off; existing artifacts stay unchanged).
+-js-dropper opts into the hosted standalone encrypted JS Dropper, its hosted
+Continue ClickFix page, and Operator-facing webpage/email button snippets
+(default off; existing click-fix artifacts stay unchanged).
 `, strings.Join(persona.BuiltIns(), ", "))
 }
 
@@ -133,7 +134,7 @@ func runBuild(args []string, out io.Writer) int {
 	fs.StringVar(&f.payloadURL, "payload-url", "", "URL to fetch the Payload from (pinned into -store on first use)")
 	fs.StringVar(&f.store, "store", "", "persistent payload store directory (required with -payload-url)")
 	fs.BoolVar(&f.republish, "republish", false, "force a re-pin from the source (explicit republish step after tenant changes)")
-	fs.BoolVar(&f.jsDropper, "js-dropper", false, "generate the opt-in standalone encrypted JS Dropper artifact")
+	fs.BoolVar(&f.jsDropper, "js-dropper", false, "generate the opt-in hosted standalone encrypted JS Dropper, hosted Continue page, and Operator button snippets")
 	fs.StringVar(&f.persona, "persona", "", "Persona pack name (built-in: "+strings.Join(persona.BuiltIns(), ", ")+")")
 	fs.StringVar(&f.packDir, "pack-dir", "", "Operator-supplied pack directory (instead of -persona)")
 	fs.StringVar(&f.serverURL, "server-url", "", "base URL the Kit will be hosted at")
@@ -184,6 +185,12 @@ func runBuild(args []string, out io.Writer) int {
 	fmt.Fprintln(out, "upload these files to the web host:")
 	for _, name := range res.ServerFiles {
 		fmt.Fprintf(out, "  site/%s\n", name)
+	}
+	if len(res.OperatorFiles) > 0 {
+		fmt.Fprintln(out, "Operator artifacts (not hosted server files; paste into webpage or email):")
+		for _, name := range res.OperatorFiles {
+			fmt.Fprintf(out, "  %s\n", name)
+		}
 	}
 	return 0
 }
