@@ -32,6 +32,9 @@ type formData struct {
 	// Republish is the explicit re-pin step (issue #6); only meaningful for
 	// URL builds.
 	Republish bool
+	// JSDropper is the Generate JS Dropper checkbox (issue #18): false when
+	// unchecked, true maps the opt-in option into the boundary request.
+	JSDropper bool
 	// ServerBaseURL is where the Operator will host site/.
 	ServerBaseURL string
 	// OutDir is the Kit directory to create.
@@ -54,6 +57,7 @@ func (f formData) toRequest() kit.Request {
 		Republish:     f.Republish,
 		ServerBaseURL: f.ServerBaseURL,
 		OutDir:        f.OutDir,
+		JSDropper:     f.JSDropper,
 	}
 	if f.UseCustomPack {
 		req.PackDir = f.PackDir
@@ -104,6 +108,14 @@ func kitSummary(res *kit.Result, serverBaseURL string) string {
 	for _, name := range res.ServerFiles {
 		fmt.Fprintf(&b, "  %s\n    -> %s/%s\n", filepath.Join(siteDir, name),
 			strings.TrimRight(serverBaseURL, "/"), name)
+	}
+	if len(res.OperatorFiles) > 0 {
+		// Enabled builds (issue #18): Operator-facing button snippets are not
+		// hosted server files, so they live under the Kit directory instead.
+		b.WriteString("\nOperator artifacts (not hosted server files; paste into webpage or email):\n")
+		for _, name := range res.OperatorFiles {
+			fmt.Fprintf(&b, "  %s\n", filepath.Join(res.KitDir, name))
+		}
 	}
 	b.WriteString("\n")
 	if res.PinnedAt.IsZero() {

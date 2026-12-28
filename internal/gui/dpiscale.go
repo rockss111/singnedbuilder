@@ -8,7 +8,7 @@ package gui
 // to tests on every host.
 
 // baseDpi is the design DPI: every layout coordinate in createControls and
-// the 1004x520 client area are expressed at 96 DPI and scaled from there.
+// the 1004x548 client area are expressed at 96 DPI and scaled from there.
 const baseDpi = 96
 
 // scaleExtent converts a length or coordinate given in 96-DPI design units

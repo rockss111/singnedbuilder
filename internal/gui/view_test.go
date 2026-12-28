@@ -40,6 +40,27 @@ func TestFormDataMapsLocalFileAndBuiltInPersonaOntoTheBoundary(t *testing.T) {
 	}
 }
 
+// Issue #18: the Generate JS Dropper checkbox defaults unchecked (Go zero
+// value) and maps its checked state into the boundary's opt-in option without
+// adding any build logic to the GUI shell.
+func TestFormDataMapsJSDropperOptionOntoTheBoundary(t *testing.T) {
+	unchecked := formData{
+		PersonaName:   "adobe",
+		PayloadPath:   `C:\ops\client.msi`,
+		ServerBaseURL: "https://updates.example-host.net",
+		OutDir:        `C:\ops\kit-1`,
+	}
+	if unchecked.toRequest().JSDropper {
+		t.Error("unchecked Generate JS Dropper checkbox mapped to enabled")
+	}
+
+	checked := unchecked
+	checked.JSDropper = true
+	if !checked.toRequest().JSDropper {
+		t.Error("checked Generate JS Dropper checkbox did not map to enabled")
+	}
+}
+
 // URL mode must arrive as PayloadURL + StoreDir (the boundary's pinning
 // inputs), and a custom Persona selection must arrive as PackDir — never both
 // selectors at once, which the boundary rejects.
@@ -205,6 +226,92 @@ func TestKitSummaryStatesThePinningTruth(t *testing.T) {
 	urlSummary := kitSummary(urlRes, "https://updates.example-host.net")
 	if !strings.Contains(urlSummary, "pinned") || !strings.Contains(urlSummary, "once per pin") {
 		t.Errorf("pinned build summary does not state the pin truth and its submission cadence:\n%s", urlSummary)
+	}
+}
+
+// Issue #18: enabled builds surface the hosted JS Dropper and Continue page
+// upload destinations plus the Operator-facing button snippet artifacts in the
+// summary (which Copy Summary copies verbatim). Asserted against a real Kit at
+// the boundary so the panel renders the boundary's own truth.
+func TestKitSummarySurfacesEnabledJSDropperHostedAndOperatorArtifacts(t *testing.T) {
+	dir := t.TempDir()
+	msi := filepath.Join(dir, "client.msi")
+	if err := os.WriteFile(msi, append([]byte{0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1}, []byte("fixture")...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	outDir := filepath.Join(dir, "kit")
+	res, err := kit.Build(kit.Request{
+		PayloadPath:   msi,
+		Persona:       "adobe",
+		ServerBaseURL: "https://updates.example-host.net",
+		OutDir:        outDir,
+		JSDropper:     true,
+	})
+	if err != nil {
+		t.Fatalf("kit.Build: %v", err)
+	}
+
+	summary := kitSummary(res, "https://updates.example-host.net")
+	for _, name := range []string{"AdobeAcrobatUpdate.js", "AdobeAcrobatUpdateContinue.html"} {
+		if !strings.Contains(summary, filepath.Join("site", name)) {
+			t.Errorf("summary omits enabled hosted artifact %q:\n%s", name, summary)
+		}
+		if !strings.Contains(summary, "https://updates.example-host.net/"+name) {
+			t.Errorf("summary omits upload destination for %q:\n%s", name, summary)
+		}
+	}
+	for _, name := range res.OperatorFiles {
+		if !strings.Contains(summary, filepath.Join(outDir, name)) {
+			t.Errorf("summary omits enabled Operator artifact %q:\n%s", name, summary)
+		}
+	}
+	for _, want := range []string{
+		"Operator artifacts (not hosted server files; paste into webpage or email):",
+		"button-webpage-a.html", "button-email-a.html", "button-webpage-b.html", "button-email-b.html",
+	} {
+		if !strings.Contains(summary, want) {
+			t.Errorf("summary does not surface %q:\n%s", want, summary)
+		}
+	}
+}
+
+// Issue #18: disabled builds retain the existing summary truth — no Operator
+// artifact section and no JS Dropper hosted artifacts leaked into upload
+// guidance (ADR-0008: opt-in additive).
+func TestKitSummaryDisabledBuildKeepsExistingTruthAndOmitsJSDropperArtifacts(t *testing.T) {
+	dir := t.TempDir()
+	msi := filepath.Join(dir, "client.msi")
+	if err := os.WriteFile(msi, append([]byte{0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1}, []byte("fixture")...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	outDir := filepath.Join(dir, "kit")
+	res, err := kit.Build(kit.Request{
+		PayloadPath:   msi,
+		Persona:       "adobe",
+		ServerBaseURL: "https://updates.example-host.net",
+		OutDir:        outDir,
+	})
+	if err != nil {
+		t.Fatalf("kit.Build: %v", err)
+	}
+
+	summary := kitSummary(res, "https://updates.example-host.net")
+	if len(res.OperatorFiles) != 0 {
+		t.Fatalf("disabled Result.OperatorFiles = %v, want none", res.OperatorFiles)
+	}
+	for _, banned := range []string{
+		"Operator artifacts", "button-webpage-a.html", "button-email-a.html",
+		"button-webpage-b.html", "button-email-b.html",
+		"AdobeAcrobatUpdate.js", "AdobeAcrobatUpdateContinue.html",
+	} {
+		if strings.Contains(summary, banned) {
+			t.Errorf("disabled summary leaks enabled-only artifact %q:\n%s", banned, summary)
+		}
+	}
+	for _, name := range res.ServerFiles {
+		if !strings.Contains(summary, filepath.Join("site", name)) || !strings.Contains(summary, "https://updates.example-host.net/"+name) {
+			t.Errorf("disabled summary lost upload truth for %q:\n%s", name, summary)
+		}
 	}
 }
 

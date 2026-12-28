@@ -320,6 +320,7 @@ const (
 	idPayloadBrowse
 	idStoreDirEdit
 	idRepublishCheck
+	idJSDropperCheck
 	idServerURLEdit
 	idTenantEdit
 	idOutDirEdit
@@ -632,6 +633,7 @@ type app struct {
 	payloadBtn   uintptr
 	storeEdit    uintptr
 	republish    uintptr
+	jsDropper    uintptr
 	serverEdit   uintptr
 	tenantEdit   uintptr
 	outDirEdit   uintptr
@@ -737,7 +739,7 @@ func run(selfTest bool) error {
 
 	// Desired client area; AdjustWindowRectEx converts it to an outer window
 	// size for CreateWindowExW.
-	client := rect{left: 0, top: 0, right: 1004, bottom: 520}
+	client := rect{left: 0, top: 0, right: 1004, bottom: 548}
 	procAdjustWindowRectEx.Call(uintptr(unsafe.Pointer(&client)), wsOverlappedWindow, 0, 0)
 	title, _ := syscall.UTF16PtrFromString("Builder")
 	hwnd, _, lastErr := procCreateWindowExW.Call(
@@ -958,6 +960,7 @@ func startBuild(a *app) {
 		PayloadURL:       getText(a.payloadEdit),
 		StoreDir:         getText(a.storeEdit),
 		Republish:        isChecked(a.republish),
+		JSDropper:        isChecked(a.jsDropper),
 		ServerBaseURL:    getText(a.serverEdit),
 		OutDir:           getText(a.outDirEdit),
 		TenantStringsRaw: getText(a.tenantEdit),
@@ -1096,32 +1099,37 @@ func createControls(a *app, parent uintptr) error {
 	if a.republish, err = newControl("BUTTON", "Republish from URL (tenant changed)", bsAutoCheckbox, 128, 162, 300, 22, idRepublishCheck); err != nil {
 		return err
 	}
-	if _, err = newControl("STATIC", "Server URL:", 0, 12, 194, 110, 20, 0); err != nil {
+	// Issue #18: opt-in checkbox, unchecked by default (no initial BM_SETCHECK),
+	// using the same bsAutoCheckbox convention as the republish control.
+	if a.jsDropper, err = newControl("BUTTON", "Generate JS Dropper", bsAutoCheckbox, 128, 190, 220, 22, idJSDropperCheck); err != nil {
 		return err
 	}
-	if a.serverEdit, err = newControl("EDIT", "", esAutoHscroll, 128, 192, 300, 24, idServerURLEdit); err != nil {
+	if _, err = newControl("STATIC", "Server URL:", 0, 12, 222, 110, 20, 0); err != nil {
 		return err
 	}
-	if _, err = newControl("STATIC", "Tenants to hide:", 0, 12, 224, 110, 20, 0); err != nil {
+	if a.serverEdit, err = newControl("EDIT", "", esAutoHscroll, 128, 220, 300, 24, idServerURLEdit); err != nil {
 		return err
 	}
-	if a.tenantEdit, err = newControl("EDIT", "", esAutoHscroll, 128, 222, 300, 24, idTenantEdit); err != nil {
+	if _, err = newControl("STATIC", "Tenants to hide:", 0, 12, 252, 110, 20, 0); err != nil {
 		return err
 	}
-	if _, err = newControl("STATIC", "Output dir:", 0, 12, 254, 110, 20, 0); err != nil {
+	if a.tenantEdit, err = newControl("EDIT", "", esAutoHscroll, 128, 250, 300, 24, idTenantEdit); err != nil {
 		return err
 	}
-	if a.outDirEdit, err = newControl("EDIT", "", esAutoHscroll, 128, 252, 300, 24, idOutDirEdit); err != nil {
+	if _, err = newControl("STATIC", "Output dir:", 0, 12, 282, 110, 20, 0); err != nil {
+		return err
+	}
+	if a.outDirEdit, err = newControl("EDIT", "", esAutoHscroll, 128, 280, 300, 24, idOutDirEdit); err != nil {
 		return err
 	}
 	setText(a.outDirEdit, defaultOutDir())
-	if a.outDirBtn, err = newControl("BUTTON", "Browse...", bsPushButton, 436, 250, 76, 26, idOutDirBrowse); err != nil {
+	if a.outDirBtn, err = newControl("BUTTON", "Browse...", bsPushButton, 436, 278, 76, 26, idOutDirBrowse); err != nil {
 		return err
 	}
-	if a.buildBtn, err = newControl("BUTTON", "Build Kit", bsPushButton, 128, 284, 140, 30, idBuild); err != nil {
+	if a.buildBtn, err = newControl("BUTTON", "Build Kit", bsPushButton, 128, 312, 140, 30, idBuild); err != nil {
 		return err
 	}
-	if a.statusEdit, err = newControl("EDIT", "", esMultiline|esAutoVscroll|esReadonly|wsVscroll, 12, 324, 500, 60, idStatus); err != nil {
+	if a.statusEdit, err = newControl("EDIT", "", esMultiline|esAutoVscroll|esReadonly|wsVscroll, 12, 352, 500, 60, idStatus); err != nil {
 		return err
 	}
 
@@ -1166,10 +1174,10 @@ func createControls(a *app, parent uintptr) error {
 	// First-run guidance for the Builder itself (user story 34, ADR-0004):
 	// always visible, borderless, read-only.
 	guidance := firstRunGuidance()
-	if _, err = newControl("STATIC", "First run of the Builder:", 0, 12, 396, 300, 20, 0); err != nil {
+	if _, err = newControl("STATIC", "First run of the Builder:", 0, 12, 424, 300, 20, 0); err != nil {
 		return err
 	}
-	if _, err = newControl("EDIT", guidance, esMultiline|esAutoVscroll|esReadonly, 12, 416, 500, 92, 0); err != nil {
+	if _, err = newControl("EDIT", guidance, esMultiline|esAutoVscroll|esReadonly, 12, 444, 500, 92, 0); err != nil {
 		return err
 	}
 	return nil
