@@ -67,16 +67,23 @@ copies crawl at ~300 KB/s).
 ## Guest-side automation setup
 
 - Enable + password the built-in Administrator for WinRM automation, and keep a
-  separate non-built-in operator account for console observation (the harness
-  model is "operator observes on the console").
+  separate non-built-in operator account (`harness`) for console observation
+  (the harness model is "operator observes on the console"). On this host,
+  account bootstrap lives in `/home/rocks/vms/serve/setup-guest*.ps1`; VM
+  history and host-side helpers are in `/home/rocks/vms/NOTES.md`.
 - WinRM over HTTP: `winrm quickconfig -q`, then allow Basic auth and
   unencrypted traffic on the listener, restart WinRM. Forward the guest's 5985
   to a host port; drive it from the host with `pywinrm`
   (`transport='basic'`). A bare TCP connect to SLIRP's forward succeeds long
   before WinRM is ready — confirm with an HTTP request, not `/dev/tcp`.
-- Measured token asymmetry: the automation account's WinRM session runs at
-  **High** Mandatory Level while its interactive console session runs at
-  **Medium**. Never assume one channel's elevation behavior for the other.
+- Measured token asymmetry: WinRM sessions run at **High** Mandatory Level; the
+  interactive console runs at **Medium** for the non-built-in operator account
+  (`harness`) only. The built-in Administrator console measured **High** on an
+  audit-mode install. Log off the Administrator session and log on as `harness`
+  to get Medium; verify with Win+R
+  `cmd.exe /c whoami /groups > C:\Users\Public\whoami.txt` (absolute path;
+  `%TEMP%` follows the account) and read it via WinRM. Never assume one channel's
+  elevation behavior for the other.
 - For file transfer into the guest, serve the repo from the host over HTTP
   (SLIRP gateway = `10.0.2.2`) and pull with `Invoke-WebRequest` inside WinRM
   sessions; verify sizes against the host afterwards.

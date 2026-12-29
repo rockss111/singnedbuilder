@@ -5,7 +5,13 @@
 The Builder is Go (ADR-0005); `cmd/builder` is the entry point.
 
 ```sh
-go vet ./... && go test ./...   # local checks; CI enforces more — see .github/workflows/build.yml
+# Local parity with .github/workflows/build.yml; run before pushing.
+test -z "$(gofmt -l .)" &&
+go vet ./... &&
+GOOS=windows go vet ./... &&
+go test ./... &&
+pwsh -NoProfile -Command "Invoke-Pester harness/battery" &&
+! grep -nP '[^\x00-\x7F]' harness/battery/*.ps1   # battery scripts stay ASCII
 ```
 
 Review judgement rules: `CODING_STANDARDS.md`.
@@ -36,6 +42,9 @@ The five canonical default label strings (`needs-triage`, `needs-info`, `ready-f
 
 To reproduce the guests the harness evidence was measured on (no sudo, no KVM),
 follow `docs/vm-runbook.md`.
+
+Evidence runs: author and lint them against `harness/evidence/FORMAT.md` and
+`harness/evidence/runs/README.md`.
 
 ### Domain docs
 

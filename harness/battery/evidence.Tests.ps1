@@ -47,6 +47,13 @@ Describe 'evidence run logs' {
         }
     }
 
+    It 'carries an ISO date and clock time on the Date (UTC) header' {
+        foreach ($run in $runs) {
+            $text = Get-Content -Raw $run.FullName
+            $text | Should -Match '(?m)^- Date \(UTC\): \d{4}-\d{2}-\d{2}.*\d{2}:\d{2}'
+        }
+    }
+
     It 'records both sanity controls with a pass/fail verdict each' {
         foreach ($run in $runs) {
             $lines = @(Get-Content $run.FullName)

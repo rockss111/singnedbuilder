@@ -77,6 +77,9 @@ format-direction decision, it does not decide shipping format by itself.
 
 ## Rules
 
+- `Date (UTC)` carries an ISO date and a clock time (e.g.
+  `YYYY-MM-DD HH:MM:SS UTC`); a date alone is not a timestamp. The clock time
+  may sit in the parenthetical time range on the header line.
 - Record what was **observed**, never what was expected to happen. The hello-world
   control exists precisely because "expected" and "observed" diverge on a broken VM.
 - Every warning claim needs a screenshot beside it; every "no warning" is only as

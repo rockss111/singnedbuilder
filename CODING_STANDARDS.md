@@ -28,3 +28,13 @@ _Observer: review of issue #14 — staged `OutDir` broke documented `-out kit/`,
 left parent residue on failed nested builds, replaced a regular file, and failed
 late on empty `OutDir`; the first review pass caught the path form but missed
 the file/empty inputs._
+
+## Evidence claims name their source: observed or inferred
+
+An evidence log reports guest-observed outcomes. A runtime gate that left no
+guest log is reported as inferred from code or tests alongside that outcome;
+only a guest-emitted log justifies saying the guest verified the gate.
+
+_Observer: review of issue #19 — evidence stated the JS runtime decrypt/hash-
+verified against the pinned Payload, but the guest emitted no hash log; only
+code, unit tests, and a Node mock established the gate._
