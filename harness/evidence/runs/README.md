@@ -9,8 +9,10 @@ takes under a second:
 Invoke-Pester harness/battery
 ```
 
-Only battery runs (#3, #9) belong here. Verification evidence for any other
-ticket — e.g. artifact portability — goes on that ticket instead; a run that
-cannot honestly fill FORMAT.md's fields is not a battery run.
+Only battery runs (#3, #9) and Hard Zero route-b verification runs (#19) belong
+here; route-b runs fill the fetcher/decoy fields as deferred to #9 when that
+battery was not re-run. Verification evidence for any other ticket — e.g.
+artifact portability — goes on that ticket instead; a run that cannot honestly
+fill FORMAT.md's fields is not a battery run.
 
 Keep the directory; ignore nothing here yet.

