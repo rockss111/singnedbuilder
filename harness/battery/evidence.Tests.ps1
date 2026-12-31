@@ -96,7 +96,7 @@ Describe 'evidence run logs' {
         }
     }
 
-    It 'redacts literal fixture URLs in runs that opt into <fixture-host>' {
+    It 'redacts literal fixture URLs in runs that use the fixture-host placeholder' {
         foreach ($run in $runs) {
             $text = Get-Content -Raw $run.FullName
             if ($text.Contains('<fixture-host>')) {
