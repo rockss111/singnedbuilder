@@ -95,4 +95,13 @@ Describe 'evidence run logs' {
             }
         }
     }
+
+    It 'redacts literal fixture URLs in runs that opt into <fixture-host>' {
+        foreach ($run in $runs) {
+            $text = Get-Content -Raw $run.FullName
+            if ($text.Contains('<fixture-host>')) {
+                ([regex]::Matches($text, 'https?://(?!<fixture-host>)[A-Za-z0-9.-]+')).Count | Should -Be 0
+            }
+        }
+    }
 }

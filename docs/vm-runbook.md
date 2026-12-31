@@ -17,6 +17,9 @@ copies crawl at ~300 KB/s).
   to the build and its prefix on every invocation.
 - `genisoimage` (for the answer-file ISO), `vncdotool` and `pywinrm` via
   `pip install --user --break-system-packages`, Python for HMP/QMP sockets.
+- Run `vmctl preflight` before starting a guest (or `vmctl preflight <vm>` for
+  one); it checks the safe CPU default, helper permissions, live PID/VNC/WinRM
+  ports, and flags stale pidfiles.
 - No KVM group membership and no passwordless sudo: software emulation (TCG)
   only, roughly 10-20x slower than hardware virtualization. Budget hours, not
   minutes, and use multiple vCPUs once an install has completed.
@@ -52,10 +55,18 @@ copies crawl at ~300 KB/s).
    has no IP stack, so network delivery into the PE phase is impossible too.
 3. Boot with legacy BIOS (`-bios /usr/share/seabios/bios.bin -boot order=cd`).
    The UEFI path on this host is a dead end (see below).
-4. Expect no language dialog and an install-page with Unallocated Space. Under
-   TCG with 1 vCPU the copy phase takes hours; after the first reboot, restart
-   the guest with more vCPUs (e.g. 4) or the post-install phase stalls at a
-   saturation plateau (guest pinned at ~110% of one core).
+4. Expect no language dialog and an install-page with Unallocated Space; the
+   verified Next target is framebuffer `(768,620)` on the 1024x768 console.
+   Under TCG with 1 vCPU the copy phase takes hours; after the first reboot,
+   restart the guest with more vCPUs (e.g. 4) or the post-install phase stalls
+   at a saturation plateau (guest pinned at ~110% of one core).
+
+   `run-vm.sh` launches with `Skylake-Client,+smep,+smap,-avx,-avx2` by default:
+   QEMU 11.0.5 TCG can abort in `gen_pinsr` when AVX/AVX2 is enabled. Explicit
+   AVX experiments must opt in with `QEMU_ALLOW_AVX=1`. After the first clean
+   boot, stop the guest and record a named snapshot
+   (`vmctl snapshot create <vm> clean`); `vmctl reset <vm> clean` restores it
+   and restarts the saved launch command for a pristine baseline.
 5. Escape OOBE structurally with **Audit Mode** (`Ctrl+Shift+F3` at the first
    setup screen): you land on the desktop with the built-in Administrator, no
    OOBE UI to fight. Mouse clicks are unreliable during OOBE; keyboard focus-ring
@@ -69,8 +80,10 @@ copies crawl at ~300 KB/s).
 - Enable + password the built-in Administrator for WinRM automation, and keep a
   separate non-built-in operator account (`harness`) for console observation
   (the harness model is "operator observes on the console"). On this host,
-  account bootstrap lives in `/home/rocks/vms/serve/setup-guest*.ps1`; VM
-  history and host-side helpers are in `/home/rocks/vms/NOTES.md`.
+  account bootstrap lives in `/home/rocks/vms/serve/setup-guest*.ps1`;
+  `/home/rocks/vms/VM-INVENTORY.md` lists current VMs, credentials, ports,
+  snapshots, and the host helper index (including `vmctl`), while historical
+  findings remain in `/home/rocks/vms/NOTES.md`.
 - WinRM over HTTP: `winrm quickconfig -q`, then allow Basic auth and
   unencrypted traffic on the listener, restart WinRM. Forward the guest's 5985
   to a host port; drive it from the host with `pywinrm`
@@ -93,8 +106,8 @@ copies crawl at ~300 KB/s).
 - **Look before declaring a hang.** A black screen plus static blockstats is not
   necessarily a livelock: Setup sits at interactive dialogs under TCG. Screenshot
   first; this misdiagnosis cost hours.
-- Capture screenshots via the monitor socket (HMP `screendump`) — no VNC client
-  needed for observation.
+- Capture screenshots via the monitor socket (`python3 /home/rocks/vms/shot.py
+  <vm> <out.png>` or `vmctl shot`); no VNC client is needed for observation.
 - Frame-diff first: hash two consecutive captures; read frames with vision only
   when something changed or a gate is expected.
 - Zoom into dialog text regions before reading them: verbatim gate wording

@@ -16,3 +16,8 @@ ticket — e.g. artifact portability — goes on that ticket instead; a run that
 cannot honestly fill FORMAT.md's fields is not a battery run.
 
 Keep the directory; ignore nothing here yet.
+
+Route runs that redact the fixture endpoint carry the `<fixture-host>`
+placeholder in prose. `evidence.Tests.ps1` rejects any other literal
+`http://`/`https://` URL in a run that opts into that placeholder; runs from
+before redaction keep their recorded raw fixture URLs.

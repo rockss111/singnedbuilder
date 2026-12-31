@@ -38,3 +38,15 @@ only a guest-emitted log justifies saying the guest verified the gate.
 _Observer: review of issue #19 — evidence stated the JS runtime decrypt/hash-
 verified against the pinned Payload, but the guest emitted no hash log; only
 code, unit tests, and a Node mock established the gate._
+
+## Evidence names the attempt behind each artifact
+
+An evidence log names which attempt produced each artifact and screenshot, and
+keeps the accepted attempt distinct from prior attempts. A screenshot reused
+from another attempt is labeled prior-attempt; a missing accepted-attempt
+capture is disclosed rather than silently substituted. Clean-from-ISO
+provenance is stated separately from cleanup-reset cycles.
+
+_Observer: retro of issue #21 — the accepted-attempt prompt capture was black
+and the verbatim UAC banner screenshot came from an earlier unanswered attempt;
+the evidence disclosed both, but the docs/evidence-only diff skipped review._
