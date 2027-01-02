@@ -10,7 +10,8 @@ Invoke-Pester harness/battery
 ```
 
 Only battery runs (#3, #9) and Hard Zero route verification runs (#19 route-b,
-#21 route-a, #22 Win10 Decoy/HTA click-fix regression) belong here; route runs
+#21 route-a, #22 Win10 Decoy/HTA click-fix regression, #23 Win11 Decoy/HTA click-fix
+regression) belong here; route runs
 fill the fetcher/decoy fields as deferred to #9 when that battery was not
 re-run. Verification evidence for any other ticket — e.g. artifact
 portability — goes on that ticket instead; a run that cannot honestly fill
