@@ -27,13 +27,16 @@ type Pack struct {
 	PayloadFile   string `json:"payloadFile"`
 	InstallerFile string `json:"installerFile"`
 	// IconFile is the persona-named server path of the pack's icon asset;
-	// it must appear in ServerFiles so the upload list stays complete.
+	// it must appear in ServerFiles so the baseline upload list stays complete.
 	IconFile string `json:"iconFile"`
 	// IconData is the raw icon asset, loaded from the pack directory's
 	// icon.ico — never stored in pack.json. Validation rejects packs
 	// without it, so every Pack that leaves a Load is dressable end to end.
 	IconData []byte `json:"-"`
-	// ServerFiles lists the files an Operator must upload to their web host.
+	// ServerFiles lists the pack's baseline hosted files. When the Builder's
+	// opt-in JS Dropper option is enabled, it appends the derived hosted JS
+	// Dropper and Continue page to the build Result's ServerFiles slice
+	// (ADR-0008), leaving this slice unchanged.
 	ServerFiles []string `json:"serverFiles"`
 	// DecoyText supplies the Decoy page's visible copy.
 	DecoyText DecoyText `json:"decoyText"`
@@ -143,15 +146,16 @@ func (p *Pack) Validate() error {
 			return fmt.Errorf("missing lure template for pretext style %q", style)
 		}
 	}
-	// Upload-list completeness: every file the Kit hosts must be listed, or
-	// the Operator's upload misses one and the Kit 404s at run time.
+	// Baseline upload-list completeness: the pack must list its four hosted
+	// files; enabled JS Dropper hosted additions are derived from InstallerFile
+	// by the Builder, so packs need not list or control those two.
 	listed := make(map[string]bool, len(p.ServerFiles))
 	for _, name := range p.ServerFiles {
 		listed[name] = true
 	}
 	for _, hosted := range []string{"index.html", p.PayloadFile, p.InstallerFile, p.IconFile} {
 		if !listed[hosted] {
-			return fmt.Errorf("serverFiles must list every hosted file; %q is missing", hosted)
+			return fmt.Errorf("serverFiles must list every baseline hosted file; %q is missing", hosted)
 		}
 	}
 	if err := p.validateIcon(); err != nil {

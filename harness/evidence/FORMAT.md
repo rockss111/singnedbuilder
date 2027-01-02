@@ -1,8 +1,10 @@
 # Per-run evidence log format
 
 This is the single evidence schema for harness results. Battery phase 1 (#3)
-produces one such log per VM run; the final verification ticket (#9) reuses it
-unchanged, so Hard Zero evidence from every run is directly comparable.
+produces one such log per VM run; release-gate (#9) and the Hard Zero route runs
+reuse it unchanged, so Hard Zero evidence from every run is directly comparable.
+Run-specific provenance, reuse, timing, and redaction caveats live in the run
+logs and their [`runs/README.md`](runs/README.md).
 
 One run = one file, named `evidence-<OS>-<YYYYMMDD>-<n>.md` (e.g.
 `evidence-win11-20260612-01.md`), committed under `harness/evidence/runs/`.
@@ -86,4 +88,5 @@ format-direction decision, it does not decide shipping format by itself.
   trustworthy as the passing hello-world control that precedes it.
 - UAC text is quoted verbatim — the "Windows Installer" wording is measured here,
   not assumed (spec #1, UAC text).
-- Anything the run cannot settle is written as `deferred to #9`, not guessed.
+- Anything the run cannot settle is written as `deferred to #9` (the
+  release-gate battery), not guessed.

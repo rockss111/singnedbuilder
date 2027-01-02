@@ -1,6 +1,8 @@
 // Package kit is the Kit assembly boundary: the one place where a Builder
 // operation turns inputs (a local Payload MSI, a Persona, a server base URL)
-// into the complete set of artifacts an Operator hosts for an operation.
+// into the complete artifact set for one operation: hosted server files,
+// Operator-facing text artifacts, hash manifest, and — when JS Dropper is
+// enabled — button snippets.
 //
 // Documented output paths: CLI examples, including trailing-separator `-out`
 // forms, live in docs/pinning.md and docs/persona-packs.md.
@@ -78,7 +80,10 @@ type Result struct {
 }
 
 // Build assembles the complete Kit: Decoy page, Install command, Persona
-// installer, pinned Payload copy, hash manifest, and Lure messages.
+// installer, pinned Payload copy, hash manifest, and Lure messages. With
+// JSDropper enabled it additively emits the hosted standalone encrypted JS
+// Dropper (ADR-0007), hosted Continue page, and Kit-root Operator button
+// snippets (ADR-0008); disabled builds emit exactly the baseline artifact set.
 func Build(req Request) (*Result, error) {
 	var pack *persona.Pack
 	switch {

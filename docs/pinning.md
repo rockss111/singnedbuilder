@@ -4,8 +4,20 @@ Implements issue #6 per ADR-0003 (`docs/adr/0003-pin-payload-bytes.md`). The
 Builder never repacks or mutates the Payload's bytes; it pins one exact copy and
 ships that copy forever, so the fingerprint stays stable and any reputation
 earned sticks. A JS Dropper's Encrypted copy is the recorded reversible exception
-(ADR-0007): its decrypted bytes must match the pin before installation, while
-the pinned Payload and hosted `.msi` remain byte-identical.
+(ADR-0007): the standalone JS Dropper carries AES-256-CBC ciphertext of the
+pinned Payload plus embedded key/IV and expected byte count/SHA-256; the
+launcher must decrypt and require that byte count and SHA-256 before writing the
+temporary MSI or starting installation, aborting on any mismatch, while the
+pinned Payload and hosted `.msi` remain byte-identical.
+
+Enabling the opt-in `-js-dropper` flag (or GUI checkbox **Generate JS Dropper**)
+is additive: it embeds the same resolved Payload bytes as the **Encrypted
+copy** in the standalone `site/<installer stem>.js` without repacking, refetching
+a URL pin, or fetching the Payload at runtime. Baseline ClickFix artifacts and
+the hosted `.msi` stay unchanged (ADR-0008). The two ciphertext tokens (Payload
+copy and install helper) are opaque and exempt from the forbidden-string scan;
+the minimal plaintext launcher, envelope metadata, hosted Continue page, and
+editable **Continue** button label remain scanned.
 
 ## Pinning from a URL
 
@@ -25,7 +37,13 @@ builder build -payload-url https://your-server/client.msi -store ~/.config/build
   `manifest.json`), so you can see exactly which Payload identity a Kit ships.
 
 Local-file input (`-payload <file>`) still works and bypasses the store; use
-it when there is no network path to your server.
+it when there is no network path to your server. With JS Dropper enabled, a
+local build hashes those local bytes for the manifest/envelope and embeds them
+as the Encrypted copy; no persistent pin is created. URL builds reuse the
+verified pinned bytes. Route-b evidence leaves the fetched standalone JS in
+`%TEMP%`, route-a leaves saved JS on disk, and only temporary MSI cleanup is
+claimed; see `README.md` for evidence limits (guest hash gate inferred from
+reaching `msiexec` plus tests/Node mock).
 
 ## Republish: an explicit operator step
 
@@ -47,6 +65,9 @@ and reports the new hash. Forgetting to republish ships the **old** client —
 that is the documented trade: a stale client beats a churning fingerprint.
 Until you republish and redeploy, targets keep installing the previous tenant
 configuration.
+
+Enabled JS Dropper builds reuse the same pin; `-js-dropper` is orthogonal to
+`-republish` and never triggers a refetch by itself.
 
 ## Microsoft Security Intelligence submission
 

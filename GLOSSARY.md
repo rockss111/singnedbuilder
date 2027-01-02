@@ -49,7 +49,7 @@ The first message the operator sends the Target (email, chat, SMS) that gets the
 _Avoid_: phishing mail (too broad), payload.
 
 **Kit**:
-The complete set of artifacts the Builder produces for one operation: Decoy page, Install command, Persona installer, pinned Payload, Lure message, and — when the JS Dropper is enabled — the standalone JS Dropper (its route button artifacts arrive with planned downstream delivery). Everything the Target ever touches comes from the Kit; the operator hosts it.
+The complete set of artifacts the Builder produces for one operation: Decoy page, Install command, Persona installer, pinned Payload, Lure message, and — when the JS Dropper is enabled — the standalone JS Dropper, hosted Continue page, and Operator-facing route-a/route-b JS Dropper button snippets. Everything the Target ever touches comes from the Kit; the Operator hosts the server files and pastes the button snippets into the webpage or email.
 _Avoid_: bundle, package, output (too generic).
 
 **Target**:

@@ -35,6 +35,18 @@ hidden.
   exe is a GUI-subsystem build (issue #11), so it also opens the GUI when
   double-clicked. Piped and redirected output from cmd/PowerShell works as
   usual.)
+- **JS Dropper is opt-in and off by default:** leave the GUI checkbox
+  **Generate JS Dropper** unchecked or omit the CLI flag `-js-dropper` to keep
+  the existing ClickFix artifacts, upload list, and summary unchanged. Ticking
+  the checkbox or adding `-js-dropper` emits the additive hosted standalone
+  encrypted JS Dropper (`site/<installer stem>.js`, or `-dropper.js` on a `.js`
+  installer collision), hosted Continue page
+  (`site/<installer stem>Continue.html`), and Kit-root webpage/email button
+  snippets for routes (a)/(b); the label defaults to editable **Continue**.
+  Enabled CLI summaries list the two extra hosted files and Operator snippets
+  separately; GUI summaries pair hosted files with their upload destinations and
+  list snippets separately (snippets are not hosted server files). See
+  `README.md`, ADR-0007/ADR-0008, and the route evidence caveats for details.
 
 ## Cutting a release (Maintainer)
 

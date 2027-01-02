@@ -27,7 +27,7 @@ Builder binary. The four built-ins are **adobe**, **zoom**, **onedrive**, and
 | `payloadFile` | string | yes | Persona-named server path of the pinned Payload MSI (ADR-0003). |
 | `installerFile` | string | yes | Persona-named server path of the Persona installer (HTA). |
 | `iconFile` | string | yes | Persona-named server path of the icon; must end in `.ico` or `.png`, and must be listed in `serverFiles`. |
-| `serverFiles` | string[] | yes | Every file the Operator hosts. Must list `index.html`, `payloadFile`, `installerFile`, and `iconFile` — a missing entry fails validation rather than 404ing at run time. |
+| `serverFiles` | string[] | yes | Baseline hosted files this pack defines. Must list `index.html`, `payloadFile`, `installerFile`, and `iconFile` — a missing entry fails validation rather than 404ing at run time. When JS Dropper is enabled, the Builder appends the derived hosted JS Dropper and Continue page to this baseline list for upload/manifest. |
 | `decoyText.title` | string | yes | `<title>` of the Decoy page. |
 | `decoyText.heading` | string | yes | Main heading of the Decoy page. |
 | `decoyText.description` | string | no | Supporting copy on the Decoy page. |
@@ -49,11 +49,20 @@ rejection message, never a silently broken Kit):
   is not surprised mid-install.
 - The pack directory must contain the icon asset (`icon.ico`, or `icon.png` if
   `iconFile` ends in `.png`) whose bytes are shaped like that file type.
-- `serverFiles` must list every hosted file: `index.html`, `payloadFile`,
-  `installerFile`, and `iconFile`.
-- No Target-visible text may contain "ScreenConnect" or any Operator-declared
-  tenant string (`-tenant`); the boundary scans what it writes and rejects
-  leaks. Pack names, file names, and texts are Target-visible.
+- `serverFiles` must list every baseline hosted file: `index.html`, `payloadFile`,
+  `installerFile`, and `iconFile`. Opt-in JS Dropper hosted files are derived
+  from `installerFile` and appended by the Builder, so packs need no new field
+  and need not pre-list the two conditional additions.
+- No Target-visible text may contain `ScreenConnect` or any Operator-declared
+  tenant string (`-tenant`); the boundary rejects leaks found while scanning
+  staged artifact text before `manifest.json` is written, including pack-supplied
+  text, the generated hosted Continue page, the editable **Continue** button
+  label, and JS Dropper launcher/envelope metadata. Baseline hosted file names
+  also appear in URLs, so avoid forbidden strings in them. Scanner binary
+  exemptions are suffix-based (`.msi`, `.ico`, `.png`): a `payloadFile` not
+  ending `.msi` is scanned as text. The two opaque AES ciphertext tokens are
+  exempt per ADR-0007. See [README.md](../README.md) for atomic rejection
+  behavior.
 
 Template placeholder: lure templates may contain `{target}`, which the
 Operator replaces (or the whole message is freely rewritten — user story 14)
